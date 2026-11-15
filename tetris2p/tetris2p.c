@@ -50,7 +50,13 @@ static int8_t tet_r;
 static uint8_t test_x, test_y, test_r;
 static uint8_t current_tet, next_tet;
 static size_t seed = 0;
-
+static uint8_t speed = 30;
+static uint8_t speed_ctr = 30;
+static uint8_t plyr_lines_cleared = 0;
+static uint8_t plyr_level = 1;
+static uint16_t score = 0;
+char score_buf[6];
+static bool game_over = false;
 
 #define BLINKY_Y 183
 #define BLINKY 3
@@ -237,12 +243,10 @@ void get_keyboard_input() {
 static bool button_state = false;
 static bool down_state = false;
 static bool button_pressed = false;
-static uint8_t js_cooldown = 3;
 
 void get_joystick_input() {
-  if (js_cooldown-- == 0) {  // limit joystick input to once eveery second frame.
+  if ((ticks & 0x03) == 0x03) {
     uint8_t j;
-    js_cooldown = 3;
     j = getJoyStatus(0);
     if (j & Joy_Left) {
       left_pressed = true;
@@ -250,15 +254,23 @@ void get_joystick_input() {
       right_pressed = true;
     }
 
-    if (j & Joy_Down && !down_state) {
-      space_pressed = true;
-      down_state = true;
+    if (j & Joy_Down) {
+      if (!down_state) {
+        space_pressed = true;
+        down_state = true;
+      }
+    } else {
+      down_state = false;
     }
 
-    if (j & Joy_Button && !button_state) {
-      rotate_cw_pressed = true;
-      button_pressed = true;
-      button_state = true;
+    if (j & Joy_Button) {
+      if (!button_state) {
+        rotate_cw_pressed = true;
+        button_pressed = true;
+        button_state = true;
+      }
+    } else {
+      button_state = false;
     }
   }
 }
@@ -272,14 +284,14 @@ void send_mp_out_packet() {
   ;;
 }
 
-static bool _shape_fits(uint8_t t, uint8_t x, uint8_t y, int8_t r) {
+static bool _shape_fits(uint8_t t, int8_t x, int8_t y, int8_t r) {
   const int8_t *rots = &piece_shapes[t][r][0][0];
   uint8_t i;
   for (i = 0; i < 4; ++i) {
-    int8_t sx = *rots++;
-    int8_t sy = *rots++;
-    if (y + sy > 23) return false;
-    if (_vdp_textBuffer[(y + sy) * 32 + x + sx] != ' ')
+    int8_t cx = x + *rots++;
+    int8_t cy = y + *rots++;
+    if (cy < 0 || cy > 23 || cx < 0 || cx > 31) return false;
+    if (_vdp_textBuffer[(uint16_t)cy * 32 + cx] != ' ')
       return false;
   }
   return true;
@@ -304,18 +316,138 @@ void erasetet(uint8_t t, uint8_t x, uint8_t y, int8_t r) {
 }
 
 
-void move_tet() {
+bool move_tet() {
   erasetet(current_tet, tetpos_x, tetpos_y, tet_r);
   if (_shape_fits(current_tet, test_x, test_y, test_r)) {
     tetpos_x = test_x;
     tetpos_y = test_y;
     tet_r    = test_r;
     drawtet(current_tet, tetpos_x, tetpos_y, tet_r);
+    return true;
   } else {
     drawtet(current_tet, tetpos_x, tetpos_y, tet_r);
+    return false;
   }
 }
 
+// SRS rotation.  dir is +1 for clockwise, -1 for counter-clockwise.
+// Tries the plain rotation first, then each of the 4 wall kick offsets.
+static bool rotate_tet(int8_t dir) {
+  uint8_t nr = (tet_r + dir) & 3;
+  // wall_kicks transition order: 0>1 1>0 1>2 2>1 2>3 3>2 3>0 0>3
+  // if (dir > 0) {
+  //     idx = tet_r * 2;
+  // } else {
+  //     idx = tet_r * 2;
+  //     idx = idx + 7;      // same as subtracting 1, modulo 8
+  //     idx = idx & 7;      // wrap into the range 0..7
+  // }
+  //
+  // If dir > 0, the index is tet_r * 2. Otherwise it is tet_r * 2 - 1, wrapped so that -1 becomes 7.
+  //
+  // Adding 7 and masking with & 7 is the same as subtracting 1 modulo 8. It avoids a negative value on an unsigned type, and it's cheap on a Z80.
+  uint8_t idx = (dir > 0) ? (tet_r << 1) : (((tet_r << 1) + 7) & 7);
+  const int8_t *k = &wall_kicks[current_tet][idx][0][0];
+  int8_t dx = 0, dy = 0;
+  uint8_t i;
+
+  erasetet(current_tet, tetpos_x, tetpos_y, tet_r);
+  for (i = 0;; ++i) { // i == 0 is the plain, no-kick test
+    if (_shape_fits(current_tet, tetpos_x + dx, tetpos_y + dy, nr)) {
+      tetpos_x += dx;
+      tetpos_y += dy;
+      tet_r = nr;
+      drawtet(current_tet, tetpos_x, tetpos_y, tet_r);
+      return true;
+    }
+    if (i == 4 || current_tet == O) break;
+    dx = *k++;
+    dy = *k++;
+  }
+  drawtet(current_tet, tetpos_x, tetpos_y, tet_r); // failed: restore
+  return false;
+}
+
+// Drops tet by one cell.  If tet collides, then return true, else return false
+bool drop_tet() {
+  if (speed_ctr-- == 0) {
+    test_y ++;
+    speed_ctr = speed;
+    return move_tet();
+  }
+  return true;
+}
+
+// drops the tet all the way down as quickly as possible.
+void hard_drop_tet() {
+  uint8_t cells_dropped = 0;
+  do {
+    test_y ++;
+    cells_dropped ++;
+    vdp_waitVDPReadyInt();
+    vdp_refreshViewPort();
+  } while (move_tet());
+  score += cells_dropped + 1;
+  sprintf(score_buf, "%5d", score);
+  printAtLocationBuf(23,10,score_buf);
+}
+
+void drop_all(uint8_t row) {
+  for (uint8_t i = row; i > 2; --i) {
+    for (uint8_t j = 11; j < 21; ++j) {
+      _vdp_textBuffer[i*32 + j] = _vdp_textBuffer[(i-1)*32 + j];
+    }
+  }
+  for (uint8_t j = 11; j < 21; ++j) {
+    _vdp_textBuffer[2*32 + j] = ' ';
+  }
+}
+// TODO: Write the inverse of drop all - lift all for multiplayer mode
+
+static uint16_t line_count_score[4] = { 100, 300, 500, 800 };
+
+void clear_lines() {
+  uint8_t i = 23;
+  uint8_t line_count = 0;  // number of lines cleared this turn.
+  while (i > 2) {
+    bool line_cleared = true;
+    for (uint8_t j = 11; j < 21; ++j) {
+      if (_vdp_textBuffer[i*32 + j] == ' ') {
+        line_cleared = false;
+        break;
+      }
+    }
+    if (line_cleared) {
+      line_count ++;
+      drop_all(i);  // row i now holds the old row i-1: re-test it
+    } else {
+      --i;
+    }
+  }
+
+  if (line_count > 0) {
+    uint8_t old_tens = plyr_lines_cleared / 10;
+    plyr_lines_cleared += line_count;
+
+    sprintf(score_buf, "%5d", plyr_lines_cleared);
+    printAtLocationBuf(23, 22, score_buf);
+
+    score += line_count_score[line_count - 1];
+
+    sprintf(score_buf, "%5d", score);
+    printAtLocationBuf(23,10,score_buf);
+    if ((plyr_lines_cleared / 10) != old_tens) {
+      plyr_level ++;
+      sprintf(score_buf, "%2d", plyr_level);
+      printAtLocationBuf(23, 18, score_buf);
+      if (speed >= 5) {
+        speed -= 5;
+      }
+    }
+  }
+}
+
+// Bag of 7 selection mechanism for finding the next tetris block.
 uint8_t bag[7] = {0,1,2,3,4,5,6};
 int8_t bag_cp = 6;
 
@@ -329,9 +461,25 @@ int new_block(void) {
   return current_item;
 }
 
+void new_tet() {
+  current_tet = next_tet;
+  next_tet = new_block();
+  erasetet(current_tet, 26,4,R0);
+  drawtet(next_tet, 26, 4, R0);
+  tetpos_x = 15;
+  tetpos_y = 2;
+  tet_r = R0;
+  // game over: the new piece has no room to spawn
+  if (!_shape_fits(current_tet, tetpos_x, tetpos_y, tet_r)) {
+    game_over = true;
+  }
+  drawtet(current_tet, tetpos_x, tetpos_y, tet_r);
+}
+
 bool update_menu() {
   get_keyboard_input();
   get_joystick_input();
+  seed ++;
 
   if (right_pressed && selected_menu < MENU_QUIT) {
     clear_menu_highlight();
@@ -357,12 +505,7 @@ bool update_menu() {
       vdp_disableSprite(BLINKY_EYES_R);
       init_oneup_game();
       next_tet = new_block();
-      erasetet(current_tet, 26,4,R0);
-      drawtet(next_tet, 26, 4, R0);
-      current_tet = next_tet;
-      tetpos_x = 15;
-      tetpos_y = 2;
-      tet_r = R0;
+      new_tet();
       mp_mode = false;
     }
   } else if (selected_menu == MENU_HOST) {
@@ -400,8 +543,7 @@ void main() {
     rotate_ccw_pressed = false;
     rotate_cw_pressed = false;
     button_pressed = false;
-    button_state = false;
-    down_state = false;
+    // button_state / down_state persist across frames for edge detection
 
 
     if ((gamemode == GAMEMODE_PLAYING) && mp_mode) {
@@ -420,6 +562,11 @@ void main() {
       get_keyboard_input();
       get_joystick_input();
 
+      // each move only changes one axis, so start from the current state
+      test_x = tetpos_x;
+      test_y = tetpos_y;
+      test_r = tet_r;
+
       if (right_pressed) {
         test_x = tetpos_x + 1; 
         move_tet();
@@ -427,25 +574,51 @@ void main() {
         test_x = tetpos_x - 1;
         move_tet();
       } else if (rotate_ccw_pressed) {
-        test_r = (tet_r == 0) ? 3 : tet_r - 1;
-        move_tet();
+        rotate_tet(-1);
       } else if (rotate_cw_pressed) {
-        test_r = (tet_r == 3) ? 0 : tet_r + 1;
-        move_tet();
+        rotate_tet(1);
       } else if (space_pressed) {
-        ;
-        ;
+        hard_drop_tet();
+        clear_lines();
+        new_tet();  // force new tet - no ability to move tet after hard drop.
       } else if (esc_pressed) {
         gamemode = GAMEMODE_TITLE;
         title();
         blinky_x = 0;
       }
+      // a blocked move or a kicked rotation leaves test_* stale; resync
+      // so gravity doesn't apply a leftover x/r offset.
+      test_x = tetpos_x;
+      test_y = tetpos_y;
+      test_r = tet_r;
+      if (!drop_tet()) {
+        clear_lines();
+        new_tet();
+      }
+      if (game_over) {
+        gamemode = GAMEMODE_GAMEOVER;
+      }
       vdp_waitVDPReadyInt();
       vdp_refreshViewPort();
+    } else if (gamemode == GAMEMODE_GAMEOVER) {
+      printAtLocationBuf(0, 11,"                                ");
+      printAtLocationBuf(0, 12,"                                ");
+      printAtLocationBuf(0, 13,"                                ");
+      printAtLocationBuf(0, 14,"                                ");
+      printAtLocationBuf(0, 15,"                                ");
+      centerText("GAME OVER", 12);
+      centerText("PRESS ESC TO RETURN", 13);
+      centerText("TO MAIN MENU", 14);
+      vdp_waitVDPReadyInt();
+      vdp_refreshViewPort();
+      while (getKey() != 0x1B);
+      gamemode = GAMEMODE_TITLE;
+      game_over = false;
+      title();
+      blinky_x = 0;
     }
 
     ticks++;
-    seed ++;
     ticks = ticks & 0x3F;
   }
   // ALWAYS WARMBOOT to exit.  Restores textmode and bdos properly.
