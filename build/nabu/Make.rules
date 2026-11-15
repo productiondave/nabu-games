@@ -7,7 +7,7 @@ CPPFLAGS+=-I$(TARGET_LIB_DIR) -L$(LIBNABU)/build/cpm -lnabu_cpm
 
 DISKDEF=naburn
 
-NABUCFLAGS = +nabu -vn -DBIN_TYPE=BIN_HOMEBREW --list -m -create-app -compiler=sdcc -Cs--disable-warning -Cs283 -I$(TARGET_LIB_DIR)  -L$(LIBNABU)/build/nabu -lnabu_hb
+NABUCFLAGS = +nabu -vn -DBIN_TYPE=BIN_HOMEBREW --list -m -create-app -compiler=sdcc -Cs--disable-warning -Cs283 -DNABU_NO_CONFIG_WARNINGS -I$(TARGET_LIB_DIR)  -L$(LIBNABU)/build/nabu -lnabu_hb
 
 
 -include $(TOP)/Make.local

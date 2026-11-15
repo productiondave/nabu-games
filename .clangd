@@ -44,3 +44,6 @@ Diagnostics:
   Suppress:
     # NABU-LIB.h directly #includes NABU-LIB.c, which can trigger unused/inline warnings
     - "pp_including_mainfile_in_preamble"
+    # Games use `void main()` (z88dk/SDCC convention)
+    - "main-return-type"
+
