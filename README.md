@@ -52,10 +52,11 @@ compile them: [https://github.com/productiondave/libnabu](https://github.com/pro
 libnabu is derived from NABU-LIB developed by DJSures
 ([https://github.com/DJSures/NABU-LIB](https://github.com/DJSures/NABU-LIB)).
 
-## z80retro-lib
+## Z80-Retro build
 
-A port of NABU-LIB is available at [https://github.com/linuxplayground/z80retro-lib](https://github.com/linuxplayground/z80retro-lib) and is used in this project to cross-compile these games for the Z80_Retro.  
-For more inforamtion on the Z80_Retro board see: [https://github.com/Z80-Retro](https://github.com/Z80-Retro)
+The Z80_Retro builds are compiled against the `retro` target of [libnabu](https://github.com/productiondave/libnabu) (`nabu_retro.lib`), which is NABU-LIB regenerated for the Retro: VDP on ports 0x80/0x81, joystick on 0xA8/0xA9, polled VDP frame sync, no AY chip and no RetroNET.
+It replaces the older standalone port, [z80retro-lib](https://github.com/linuxplayground/z80retro-lib), which is no longer used here.
+For more information on the Z80_Retro board see: [https://github.com/Z80-Retro](https://github.com/Z80-Retro)
 
 ## Development Guides
 

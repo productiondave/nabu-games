@@ -11,7 +11,9 @@ These games are built to run on the Nabu Personal Computer.  Generally, the late
 
 ## Manually loading the games into Cloud CP/M
 
-If you decide to compile the gmaes yourself, you can load them into the Internet Adapter by creating a C: disk image and using cpmtools to copy `snake.com` and `tetris.com` to the image.  In fact, there is a Makefile recipe that does this automatically and copies the c.dsk image into the Internet Adapter Store folder.  You will need to configure the path to your Store folder by creating a `Make.local` file in the root of this project.
+If you decide to compile the games yourself (see [BUILD.md](./BUILD.md); libnabu must be built first), the NABU build compiles each game twice: once as a native NABU program (`000001.nabu`) and once as a CP/M program (`.com`), using libnabu's `nabu_hb` and `nabu_cpm` libraries.  The games built for the NABU are `snake`, `tetris`, `tetris2p`, `invaders` and `imagui`.
+
+The Makefile in `build/nabu` then copies every `.com` file, with its name upper-cased, into the Internet Adapter Store folder.  You will need to configure the path to your Store folder by creating a `Make.local` file in the root of this project.
 
 Here is how mine looks - I use Windows Sub System For Linux for development, and I am running the Windows version of the internet adapter.
 
@@ -23,25 +25,15 @@ STOREDIR = "/mnt/c/dev/nabu/Nabu Internet Adapter/Store/"
 ```text
 cd build/nabu
 make clean
-make store
+make
 ...
 ... compilation output ...
 ...
-rm -f c.dsk
-LC_CTYPE=C tr '\0' '\345' < /dev/zero | dd of=c.dsk bs=8M count=1 conv=fsync iflag=fullblock
-1+0 records in
-1+0 records out
-8388608 bytes (8.4 MB, 8.0 MiB) copied, 0.0331076 s, 253 MB/s
-cpmcp -f naburn c.dsk */*.com 0:
-cpmls -f naburn c.dsk
-0:
-cpmkey.com
-framebuf.com
-snake.com
-tetris.com
-cp c.dsk "/mnt/c/dev/nabu/Nabu Internet Adapter/Store/"
+cp -fv ./snake/snake.com "/mnt/c/dev/nabu/Nabu Internet Adapter/Store/CPM/C/0/SNAKE.COM"
+cp -fv ./tetris/tetris.com "/mnt/c/dev/nabu/Nabu Internet Adapter/Store/CPM/C/0/TETRIS.COM"
+...
 ```
 
-In the above listing, you can see how am 8mb disk image is created using `dd` and filled up with `e5` data which is required by CP/M.  It then copies the COM files to it using cpmtools and finally copies the c.dsk image file over to the configured internet adapter Store folder.
+The native `000001.nabu` files are written next to each game's `.com` file in `build/nabu/<game>/`.  A copy of the files for a release is made with `make release`, which needs the commit to be tagged.
 
-Once this step is complete, you should be able to navigate to drive C user area 0 and do a directory listing with `dir`.  To play the games just type `invaders`, `snake` or `tetris`
+Once the files are in the Store folder you should be able to navigate to the drive they were copied to and do a directory listing with `dir`.  To play the games just type `invaders`, `snake` or `tetris`.

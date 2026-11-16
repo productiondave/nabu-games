@@ -1,9 +1,10 @@
 include $(TOP)/Make.default
 
-TARGET_LIB_DIR=$(TOP)/../z80retro-lib
+# Z80-Retro build of libnabu (the "retro" overlay: Retro ports, joystick, polled VDP wait, ...)
+TARGET_LIB_DIR=$(LIBNABU)/gen/retro/include
 
-CPPFLAGS+=-I$(TOP)/include
-CPPFLAGS+=-I$(TARGET_LIB_DIR)
+CPPFLAGS+=-I$(TOP)/include -DTARGET_RETRO
+CPPFLAGS+=-I$(TARGET_LIB_DIR) -L$(LIBNABU)/build/retro -lnabu_retro
 
 DISKDEF=z80-retro-8k-8m
 

@@ -6,30 +6,56 @@ In the case of the Nabu, it will produce binaries for both CP/M and Native Nabu 
 
 ## Notes on cross compilation
 
-Cross compilation works because we have two different libraries for the target systems.  They each support the same APIs as each other so any code that uses any of the APIs in one library will work when targeted against the other.  The difference between the two libraries is that in some cases, one target does not carry support for features in the other.  In these cases, the functions are still present but return sensible defaults that do not break the games.  The biggest example of this is Sound output on the Z80_Retro.  There is no audio hardware on the Z80_Retro.
+All targets are built against [libnabu](https://github.com/productiondave/libnabu), a multi-object z88dk library generated from DJ Sures' [NABU-LIB](https://github.com/DJSures/NABU-LIB).  libnabu builds three libraries from the same upstream source:
+
+| Target | Library | Headers |
+|---|---|---|
+| NABU native (`000001.nabu`) | `libnabu/build/nabu/nabu_hb.lib` | `libnabu/gen/include` |
+| NABU CP/M (`.com`) | `libnabu/build/cpm/nabu_cpm.lib` | `libnabu/gen/include` |
+| Z80-Retro CP/M (`.com`) | `libnabu/build/retro/nabu_retro.lib` | `libnabu/gen/retro/include` |
+
+The Retro library has the same API as the NABU one, so the game code is shared between both targets.  Where the Retro hardware cannot do something the function is still present and returns a sensible default.  The biggest example is sound: the Z80-Retro has no audio hardware, so the AY calls write to ports 0xB0/0xB1, which do nothing on a stock board.  RetroNET, HCCA and the 80 column text mode are not available on the Retro.  The full list of differences, and why, is in `libnabu/retro/DELTA.md`.
+
+The Retro build defines `TARGET_RETRO` (set in `build/retro/Make.rules`), which game code can use for the few places that need to behave differently.
 
 ## Prerequsites
 
-1. Z88DK (latest) with SDCC
-    * You must have the Z88DK located in the same folder you cloned this project into.  **OR** You must override the `Z88DIR` variable in a `Make.local` file saved here.
+1. Z88DK 2.5 with SDCC
+    * Located next to this project as `z88dk-2.5/z88dk`, **OR** override the `Z88DIR` variable in a `Make.local` file saved here.
     * For detailed instructions on how to install Z88DK - see: https://github.com/z88dk/z88dk/wiki/installation
-2. NABU-LIB
-    * You must clone my fork of the NABU LIB Project from github (https://github.com/productiondave/NABU-LIB.git) into a folder next to where you cloned this project and z88dk.  The location of this can be overriden in: `build/nabu/Make.rules` by editing the value of `TARGET_LIB_DIR`.  For simplicity, it's recommended that you do **NOT** do this and just locate your repos in your dev environment sensibly.
-3. z80retro-lib
-    * You must clone the z80retro-lib project from github (https://github.com/linuxplaygrouond/z80retro-lib.git) into a folder next to where you cloned this project.  The location of this can be overren in: `build/retro/Make.rules` by editing the value of `TARGET_LIB_DIR`.  For For simplicity, it's recommended that you do **NOT** do this and just locate your repos in your dev environment sensibly.
+2. NABU-LIB (upstream)
+    * Clone DJ Sures' upstream project (https://github.com/DJSures/NABU-LIB.git) into a folder next to libnabu.  libnabu generates its library sources from it, so it is needed to build libnabu, not to build the games.  The game builds do not read it directly.
+3. libnabu
+    * Clone https://github.com/productiondave/libnabu next to this project and run `make` in it.  It needs Python 3 with PyYAML.  This produces all three libraries and the headers listed above.  Run `make check` and `make smoke` there if you want to confirm the libraries are complete.
+    * The location is the `LIBNABU` variable in `Make.default`.  Override it in `Make.local` if your libnabu is somewhere else (the default is `$(HOME)/dev/z80/libnabu`).
+4. cpmtools (`mkfs.cpm`, `cpmcp`, `cpmls`) for the Retro disk image.
 
 ## Example project layout
 
 ```text
 development $ tree -L 1
 .
-├── NABU-LIB
+├── NABU-LIB        (upstream, read by libnabu)
+├── libnabu
 ├── nabu-games
-├── z80retro-lib
-└── z88dk
+└── z88dk-2.5
 ```
 
-As you can see in the above directory listing, the NABU-LIB, z80retro-lib and z88dk folders are all in the same folder as this nabu-games project.
+If you keep libnabu anywhere other than `~/dev/z80/libnabu`, set `LIBNABU` in `Make.local`:
+
+```make
+LIBNABU = /path/to/libnabu
+```
+
+## Which games are built where
+
+| Game | NABU | Z80-Retro |
+|---|---|---|
+| snake | yes | yes |
+| tetris | yes | yes |
+| invaders | yes | yes |
+| tetris2p | yes (needs multiplayer, a RetroNET feature) | no |
+| imagui | yes | no |
 
 ## Building
 
@@ -50,6 +76,8 @@ All the binary outputs will be in the relevant `build/` subfolders.
 
 ### Nabu Build Resources
 For you Nabuers. the varous .nabu and .COM files along with a c.dsk for use with the nabu.ca Internet Adapter will be written out to the `build/nabu` folders.  There is a detailed description here: [NABU.md](./NABU.md)
+
+**Rebuild libnabu first** whenever you update libnabu or the upstream NABU-LIB, then rebuild the games with `make world`.  Changing a library does not on its own make `make` rebuild an up to date `.com` file.
 
 ### Z80-Retro! Build Resources
 You will find a `drive.img` which you can write on to your SD Card in `build/retro/drive.img`.  See: [RETRO.md](./RETRO.md) for details.
