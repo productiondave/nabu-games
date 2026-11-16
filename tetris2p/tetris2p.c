@@ -7,7 +7,7 @@
 #include "RetroNET-Multiplayer.h"
 #include <string.h>
 
-/* The character pattern for a tetris block */
+// The character pattern for a tetris block
 unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01};
 
 #define GAMEMODE_TITLE 0
@@ -42,7 +42,7 @@ unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01}
 #define GR ((uint8_t)((uint16_t)VDP_GRAY << 4) | 1)
 #define WH ((uint8_t)((uint16_t)VDP_WHITE << 4) | 1)
 
-/* Graphics Mode 1 color assignments */
+// Graphics Mode 1 color assignments
 uint8_t colors[32] = {
     //  0  08  10  18  20  28  30  38  40  48  50  58  60  68  70  78
        DB, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR,
@@ -51,7 +51,7 @@ uint8_t colors[32] = {
 };
 
 
-/* Game variables */
+// All the variables declared as globals to avoid too many stack ops
 static bool button_pressed = false;
 static bool button_state = false;
 static bool down_state = false;
@@ -60,30 +60,33 @@ static bool game_over = false;
 static bool mp_mode = false;
 static bool space_pressed = false;
 static char score_buf[6];
+static int8_t bag_cp = 6;
 static int8_t tet_r;
 static size_t seed = 0;
 static uint16_t line_count_score[4] = { 100, 300, 500, 800 };
 static uint16_t score = 0;
+static uint8_t bag[7] = {0,1,2,3,4,5,6};
 static uint8_t blinky_x = 0;
 static uint8_t current_tet, next_tet;
 static uint8_t eyedir = 0;
 static uint8_t gamemode = 0;
 static uint8_t inkey = 0;
 static uint8_t left_pressed = false;
+static uint8_t menu_lengths[4] = {4, 4, 3, 4};
+static uint8_t menu_locations[4] = {5, 12, 18, 23};
 static uint8_t mp_in_packet = 0;
 static uint8_t plyr_level = 1;
 static uint8_t plyr_lines_cleared = 0;
 static uint8_t right_pressed = false;
 static uint8_t rotate_ccw_pressed = false;
 static uint8_t rotate_cw_pressed = false;
+static uint8_t selected_menu = MENU_HOST;
 static uint8_t speed = 30;
 static uint8_t speed_ctr = 30;
 static uint8_t test_x, test_y, test_r;
 static uint8_t tetpos_x, tetpos_y;
 static uint8_t ticks = 0;
-static uint8_t selected_menu = MENU_HOST;
-static uint8_t menu_locations[4] = {5, 12, 18, 23};
-static uint8_t menu_lengths[4] = {4, 4, 3, 4};
+
 
 
 // initialise the nabu library and display in G1 Graphics mode.
@@ -127,6 +130,7 @@ void paint_game_map() {
   vdp_refreshViewPort();
 }
 
+// Draw the dotted line around the selected menu item
 void menu_highlight() {
   uint8_t i = 0;
   uint8_t ty = 10;
@@ -148,6 +152,7 @@ void menu_highlight() {
   }
 }
 
+// Clears the dotted line around the selected menu item
 void clear_menu_highlight() {
   uint8_t i = 0;
   uint8_t ty = 10;
@@ -169,8 +174,9 @@ void clear_menu_highlight() {
   }
 }
 
+// Animates the blinky runner.  It moves from left to right and lands on the copyright symbol.
+// It then starts looking shifty.
 void animate_blinky() {
-
   if (blinky_x < 208) {
     blinky_x += 1;
     vdp_setSpritePosition(BLINKY, blinky_x, BLINKY_Y);
@@ -189,7 +195,7 @@ void animate_blinky() {
   }
 }
 
-
+// Scan keyboard input and set variables accordingly.
 void get_keyboard_input() {
   inkey = getKey();
   if (inkey != 0) {
@@ -220,6 +226,8 @@ void get_keyboard_input() {
   }
 }
 
+// Scans the joystick input and sets the same variables as for get_keyboard_input()
+// Note: depending on which order these are called in, one will override the other as they update the same variables.
 void get_joystick_input() {
   if ((ticks & 0x03) == 0x03) {
     uint8_t j;
@@ -251,14 +259,18 @@ void get_joystick_input() {
   }
 }
 
+// TODO: Multiplayer code
 void get_mp_in_packet() {
   mp_in_packet = 0;
 }
 
+// TODO: Multiplayer code
 void send_mp_out_packet() {
   ;;
 }
 
+// Tetris game logic: Test if the given shape with it's base coordinates and orientation will fit on the playfield.
+// Returns true if it will, false if not.
 bool _shape_fits(uint8_t t, int8_t x, int8_t y, int8_t r) {
   const int8_t *rots = &piece_shapes[t][r][0][0];
   uint8_t i;
@@ -272,6 +284,8 @@ bool _shape_fits(uint8_t t, int8_t x, int8_t y, int8_t r) {
   return true;
 }
 
+// Tetris game logic: Draws the given shape into the frame buffer at the provided coordinates and rotation.
+// Called by both drawtet() and erasetet()
 void _paint(uint8_t t, uint8_t glyph, uint8_t x, uint8_t y, int8_t r) {
   const int8_t *rots = &piece_shapes[t][r][0][0];
   uint8_t i;
@@ -282,15 +296,20 @@ void _paint(uint8_t t, uint8_t glyph, uint8_t x, uint8_t y, int8_t r) {
   }
 }
 
+// Tetris game logic: calculats the glyph to use (which color) based on the given shape in 't'.  Passes that with the
+// other coordinates and rotation values to _paint.
 void drawtet(uint8_t t, uint8_t x, uint8_t y, int8_t r) {
   _paint(t, (t * 8) + 0x80, x, y, r);
 }
 
+// Tetris game logic: calls _pain with a space character for the glyph to erase the shape 't' at the given coordinates and
+// rotation.
 void erasetet(uint8_t t, uint8_t x, uint8_t y, int8_t r) {
   _paint(t, 0x20, x, y, r);
 }
 
-
+// Tetris game logic: Moves a shape left and right.  Checks if it will fit in the new location.  If it will, the shape
+// at the existing location is erased then drawn again at the new location.  Does not handle rotation.
 bool move_tet() {
   erasetet(current_tet, tetpos_x, tetpos_y, tet_r);
   if (_shape_fits(current_tet, test_x, test_y, test_r)) {
@@ -305,8 +324,8 @@ bool move_tet() {
   }
 }
 
-// SRS rotation.  dir is +1 for clockwise, -1 for counter-clockwise.
-// Tries the plain rotation first, then each of the 4 wall kick offsets.
+// Tetris game logic: SRS rotation.  dir is +1 for clockwise, -1 for counter-clockwise. Tries the plain rotation first,
+// then each of the 4 wall kick offsets.
 bool rotate_tet(int8_t dir) {
   uint8_t nr = (tet_r + dir) & 3;
   // wall_kicks transition order: 0>1 1>0 1>2 2>1 2>3 3>2 3>0 0>3
@@ -320,7 +339,8 @@ bool rotate_tet(int8_t dir) {
   //
   // If dir > 0, the index is tet_r * 2. Otherwise it is tet_r * 2 - 1, wrapped so that -1 becomes 7.
   //
-  // Adding 7 and masking with & 7 is the same as subtracting 1 modulo 8. It avoids a negative value on an unsigned type, and it's cheap on a Z80.
+  // Adding 7 and masking with & 7 is the same as subtracting 1 modulo 8. It avoids a negative value on an unsigned
+  // type, and it's cheap on a Z80.
   uint8_t idx = (dir > 0) ? (tet_r << 1) : (((tet_r << 1) + 7) & 7);
   const int8_t *k = &wall_kicks[current_tet][idx][0][0];
   int8_t dx = 0, dy = 0;
@@ -343,7 +363,7 @@ bool rotate_tet(int8_t dir) {
   return false;
 }
 
-// Drops tet by one cell.  If tet collides, then return true, else return false
+// Tetris game logic: Drops tet by one cell.  If tet collides, then return true, else return false
 bool drop_tet() {
   if (speed_ctr-- == 0) {
     test_y ++;
@@ -353,7 +373,8 @@ bool drop_tet() {
   return true;
 }
 
-// drops the tet all the way down as quickly as possible.
+// Tetris game logic: drops the tet all the way down as quickly as possible.  Accumulates score as it goes.  Score is
+// increased by 1 for every cell dropped plus 1 at the end.
 void hard_drop_tet() {
   uint8_t cells_dropped = 0;
   do {
@@ -367,6 +388,7 @@ void hard_drop_tet() {
   printAtLocationBuf(23,10,score_buf);
 }
 
+// Tetris game logic: when a line is cleared, drop all the lines above down one cell.
 void drop_all(uint8_t row) {
   for (uint8_t i = row; i > 2; --i) {
     for (uint8_t j = 11; j < 21; ++j) {
@@ -377,9 +399,15 @@ void drop_all(uint8_t row) {
     _vdp_textBuffer[2*32 + j] = ' ';
   }
 }
-// TODO: Write the inverse of drop all - lift all for multiplayer mode
 
+// TODO: Multiplayer Game Logic: Moves all the lines up by one cell to make room at the bottom for a "garbage" row.
+void raise_all() {
+  ;;
+}
 
+// Tetris game logic: Check if a line complete and clear it.  Count lines cleared and move the remaining pieces down by
+// that many lines.  Calculate score for number of cleared lines and update the level if another 10 lines has been
+// cleared.  Increase speed when level updates.
 void clear_lines() {
   uint8_t i = 23;
   uint8_t line_count = 0;  // number of lines cleared this turn.
@@ -421,10 +449,9 @@ void clear_lines() {
   }
 }
 
-// Bag of 7 selection mechanism for finding the next tetris block.
-uint8_t bag[7] = {0,1,2,3,4,5,6};
-int8_t bag_cp = 6;
-
+// Tetris game logic: Bag of 7 selection mechanism for finding the next tetris block.  Shapes are selected randomly,
+// until the bag is empty.  Once empty, the bag is filled again and shape selection continues.  This means tha every
+// shape type will be selected without there being any repeats.  It works like the bag of scrablle pieces.
 int new_block(void) {
   if (bag_cp < 0) bag_cp = 6;
   int pos = rand() % (bag_cp + 1);
@@ -435,6 +462,8 @@ int new_block(void) {
   return current_item;
 }
 
+// Tetris game logic: make the next shape the current shape and select a new next shape.  Draw it on the next shape UI
+// areas.
 void new_tet() {
   current_tet = next_tet;
   next_tet = new_block();
@@ -450,6 +479,7 @@ void new_tet() {
   drawtet(current_tet, tetpos_x, tetpos_y, tet_r);
 }
 
+// Menu logic: the title menu animations, menu selection logic, player notifications and mode selection.
 bool update_menu() {
   get_keyboard_input();
   get_joystick_input();
@@ -502,7 +532,7 @@ bool update_menu() {
   }
 }
 
-
+// main entry point of the application.
 void main() {
   init();
   paint_title_map();
@@ -517,8 +547,6 @@ void main() {
     rotate_ccw_pressed = false;
     rotate_cw_pressed = false;
     button_pressed = false;
-    // button_state / down_state persist across frames for edge detection
-
 
     if ((gamemode == GAMEMODE_PLAYING) && mp_mode) {
       get_mp_in_packet();
@@ -573,7 +601,16 @@ void main() {
         gamemode = GAMEMODE_GAMEOVER;
       }
       vdp_waitVDPReadyInt();
+      // TODO: Add sprite animations here.
+
+      // NOTE: It's not clear yet when we need to refresh the viewport.  There really isn't much time.  Critical
+      // features are the graphics ones so they get done first after vblank fires.
       vdp_refreshViewPort();
+
+      // get the incomming Multiplayer data immediately after refreshing the viewport and after the sprites have been
+      // animated.
+      get_mp_in_packet();
+
     } else if (gamemode == GAMEMODE_GAMEOVER) {
       printAtLocationBuf(0, 11,"                                ");
       printAtLocationBuf(0, 12,"                                ");
@@ -591,7 +628,8 @@ void main() {
       paint_title_map();
       blinky_x = 0;
     }
-
+    // The game ticks run from 0 to 63 and apply to all game modes.  They are used to mark various counters and timers
+    // thorught the game loop.
     ticks++;
     ticks = ticks & 0x3F;
   }
