@@ -18,11 +18,11 @@ SRC_DIR=$(TOP)/imagui
 000001.nabu: $(SRC_DIR)/imagui.c
 	$(ZCC) $(NABUCFLAGS) $(CPPFLAGS) -o $@ $^
 
-publish:
-	cp -f 000001.nabu "$(HOME)/Documents/NABU Internet Adapter/Local Source/headless.nabu"
-	cp -f 000001.nabu "$(HOME)/Documents/NABU Internet Adapter/Store/imagui.nabu"
-
 world:: clean all
+
+publish:
+	cp -f 000001.nabu "$(LOCALSOURCEDIR)/headless.nabu"
+	cp -f 000001.nabu "$(STOREDIR)/imagui.nabu"
 
 clean::
 	rm -f *.com *.lis *.COM *.NABU *.nabu *.map
