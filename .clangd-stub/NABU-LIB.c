@@ -4,7 +4,7 @@ void initNABULIBAudio();
 void _nabulib_memCore();
 void isrHCCARX();
 void isrKeyboard();
-static void _vt_esc(uint8_t c);
+static void _vt_esc(uint8_t c) {}
 void vt_clearToEndOfScreen();
 void vt_clearToEndOfLine();
 void vt_clearScreen();

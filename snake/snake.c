@@ -8,26 +8,20 @@
 #include <strings.h>
 #include "snake.h"
 
-void add_pattern(uint8_t* pat, uint8_t pat_num) {
-    vdp_setWriteAddress(_vdpPatternGeneratorTableAddr + (pat_num * 8));
-    for(uint8_t i=0; i<8; i++) {
-        IO_VDPDATA = pat[i];
-    }
-}
 /* Set up the graphics, audio and vdp interrupts.*/
 void init(void) {
     initNABULib();
     vdp_clearVRAM();
     vdp_initG1Mode(1, false, false, false, false);
-    vdp_loadPatternTable(FAT,0x330);
+    vdp_loadPatternTable((uint8_t *)FAT,0x330);
     vdp_loadColorTable(colors,32);
     vdp_setBackDropColor(VDP_DARK_YELLOW);
     // add snake patterns
-    add_pattern(snake_pat_up, 0x81); // up
-    add_pattern(snake_pat_down, 0x82); // down
-    add_pattern(snake_pat_left, 0x83); // left
-    add_pattern(snake_pat_right, 0x84); // right
-    add_pattern(snake_pat_apple, 0x88); // apple
+    vdp_loadPatternToId(0x81, snake_pat_up); // up
+    vdp_loadPatternToId(0x82, snake_pat_down); // down
+    vdp_loadPatternToId(0x83, snake_pat_left); // left
+    vdp_loadPatternToId(0x84, snake_pat_right); // right
+    vdp_loadPatternToId(0x88, snake_pat_apple); // apple
 
     initNABULIBAudio();
     nt_init(music);
@@ -357,14 +351,5 @@ void main(void) {
         game();
     }
     vdp_disableVDPReadyInt();
-    #if BIN_TYPE == BIN_HOMEBREW
-    __asm
-        di
-        rst 0x00
-    __endasm;
-    #else
-    __asm
-        jp 0
-    __endasm;
-    #endif
+    hardReset();
 }

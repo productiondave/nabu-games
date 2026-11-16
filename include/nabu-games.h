@@ -9,7 +9,7 @@
 void vdp_setPatternColor(uint8_t color);
 
 /* Print text into the frame buffer at location x, y */
-void printAtLocationBuf(uint8_t x, uint8_t y, uint8_t *text);
+void printAtLocationBuf(uint8_t x, uint8_t y, char *text);
 
 /* Print text in the middle of the screen on row y*/
 void centerText(char *text, uint8_t y);

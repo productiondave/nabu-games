@@ -14,7 +14,7 @@ int16_t hcca_DiReadInt16();
 uint32_t hcca_DiReadUInt32();
 int32_t hcca_DiReadInt32();
 void hcca_DiReadBytes(uint16_t offset, uint16_t bufferLen, uint8_t *buffer);
-static void _rn_readFileDetails(FileDetailsStruct *s);
+static void _rn_readFileDetails(FileDetailsStruct *s) {}
 uint8_t rn_fileOpen(uint8_t filenameLen, uint8_t* filename, uint16_t fileFlag, uint8_t fileHandle);
 void rn_fileHandleClose(uint8_t fileHandle);
 int32_t rn_fileSize(uint8_t filenameLen, uint8_t* filename);
@@ -28,7 +28,7 @@ void rn_fileHandleDeleteRange(uint8_t fileHandle, uint32_t fileOffset, uint16_t 
 void rn_fileHandleEmptyFile(uint8_t fileHandle);
 void rn_fileHandleReplace(uint8_t fileHandle, uint32_t fileOffset, uint16_t dataOffset, uint16_t dataLen, uint8_t* data);
 void rn_fileDelete(uint8_t filenameLen, uint8_t* filename);
-static void _rn_copyMove(uint8_t cmd, uint8_t srcFilenameLen, uint8_t* srcFilename, uint8_t destFilenameLen, uint8_t* destFilename, uint8_t copyMoveFlag);
+static void _rn_copyMove(uint8_t cmd, uint8_t srcFilenameLen, uint8_t* srcFilename, uint8_t destFilenameLen, uint8_t* destFilename, uint8_t copyMoveFlag) {}
 void rn_fileHandleCopy(uint8_t srcFilenameLen, uint8_t* srcFilename, uint8_t destFilenameLen, uint8_t* destFilename, uint8_t copyMoveFlag);
 void rn_fileHandleMove(uint8_t srcFilenameLen, uint8_t* srcFilename, uint8_t destFilenameLen, uint8_t* destFilename, uint8_t copyMoveFlag);
 uint16_t rn_fileList(uint8_t pathLen, uint8_t* path, uint8_t wildcardLen, uint8_t* wildcard, uint8_t fileListFlags);
@@ -40,7 +40,7 @@ int32_t rn_fileHandleSeek(uint8_t fileHandle, int32_t offset, uint8_t seekOption
 uint16_t rn_fileHandleLineCount(uint8_t fileHandle);
 uint16_t rn_fileHandleGetLine(uint8_t fileHandle, uint16_t lineNumber, uint8_t *buffer);
 uint16_t rn_fileHandleTruncate(uint8_t fileHandle, uint16_t truncateLength, uint8_t truncateFlag);
-static uint8_t _rn_directoryCmd(uint8_t cmd, uint8_t directoryNameLen, uint8_t* directoryName);
+static uint8_t _rn_directoryCmd(uint8_t cmd, uint8_t directoryNameLen, uint8_t* directoryName) { return 0; }
 uint8_t rn_DirectoryCreate(uint8_t directoryNameLen, uint8_t* directoryName);
 uint8_t rn_DirectoryDelete(uint8_t directoryNameLen, uint8_t* directoryName);
 uint8_t rn_directoryExists(uint8_t directoryNameLen, uint8_t* directoryName);
@@ -56,7 +56,7 @@ int32_t rn_ShellRead(uint8_t shellHandle, uint8_t* buffer, uint16_t bufferOffset
 int32_t rn_ShellWrite(uint8_t shellHandle, uint16_t dataOffset, uint16_t dataLen, uint8_t* data);
 int32_t rn_PingIP(uint8_t ipLen, uint8_t* ipStr);
 uint8_t rn_DnsLookup(uint8_t hostLen, uint8_t* host, uint8_t *outBuffer);
-static uint8_t _rn_cmdReadByte(uint8_t cmd);
+static uint8_t _rn_cmdReadByte(uint8_t cmd) { return 0; }
 uint8_t rn_TCPServerClientCnt();
 uint8_t rn_TCPServerAvailable();
 uint8_t rn_TCPServerRead(uint8_t* buffer, uint16_t bufferOffset, uint8_t readLength);

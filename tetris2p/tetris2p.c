@@ -1,22 +1,30 @@
-#include "nabu-games.h"
 #define DISABLE_CURSOR
+#include "NABU-LIB.h"
 
+#include "nabu-games.h"
 #include "tetris2p.h"
 #include "tetris2p_patterns.h"
-#include "NABU-LIB.h"
 #include "RetroNET-Multiplayer.h"
 #include <string.h>
 
+/* The character pattern for a tetris block */
 unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01};
-unsigned char clear_block[8] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 #define GAMEMODE_TITLE 0
 #define GAMEMODE_PLAYING 1
 #define GAMEMODE_GAMEOVER 2
 #define GAMEMODE_MP 3
 
-static uint8_t gamemode = 0;
-static bool mp_mode = false;
+#define MENU_HOST 0
+#define MENU_JOIN 1
+#define MENU_ONEUP 2
+#define MENU_QUIT 3
+
+#define BLINKY_Y 183
+#define BLINKY 3
+#define BLINKY_EYES_BLACK 1
+#define BLINKY_EYES_R 2
+#define BLINKY_EYES_L 2
 
 #define BK ((uint8_t)((uint16_t)VDP_BLACK << 4) | 1)
 #define MG ((uint8_t)((uint16_t)VDP_MED_GREEN << 4) | 1)
@@ -34,48 +42,49 @@ static bool mp_mode = false;
 #define GR ((uint8_t)((uint16_t)VDP_GRAY << 4) | 1)
 #define WH ((uint8_t)((uint16_t)VDP_WHITE << 4) | 1)
 
+/* Graphics Mode 1 color assignments */
 uint8_t colors[32] = {
-    // 0  08  10  18  20  28  30  38  40  48  50  58  60  68  70  78
+    //  0  08  10  18  20  28  30  38  40  48  50  58  60  68  70  78
        DB, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR, GR,
     // 80  88  90  98  A0  A8  B0  B8  C0  C8  D0  D8  E0  E8  F0  F8
        CY, MA, MG, LR, DR, DB, LY, LB, GR, GR, GR, GR, GR, GR, GR, GR
 };
 
-static uint8_t ticks = 0;
-static uint8_t inkey = 0;
+
+/* Game variables */
+static bool button_pressed = false;
+static bool button_state = false;
+static bool down_state = false;
 static bool esc_pressed = false;
+static bool game_over = false;
+static bool mp_mode = false;
 static bool space_pressed = false;
-static uint8_t tetpos_x, tetpos_y;
+static char score_buf[6];
 static int8_t tet_r;
-static uint8_t test_x, test_y, test_r;
-static uint8_t current_tet, next_tet;
 static size_t seed = 0;
+static uint16_t line_count_score[4] = { 100, 300, 500, 800 };
+static uint16_t score = 0;
+static uint8_t blinky_x = 0;
+static uint8_t current_tet, next_tet;
+static uint8_t eyedir = 0;
+static uint8_t gamemode = 0;
+static uint8_t inkey = 0;
+static uint8_t left_pressed = false;
+static uint8_t mp_in_packet = 0;
+static uint8_t plyr_level = 1;
+static uint8_t plyr_lines_cleared = 0;
+static uint8_t right_pressed = false;
+static uint8_t rotate_ccw_pressed = false;
+static uint8_t rotate_cw_pressed = false;
 static uint8_t speed = 30;
 static uint8_t speed_ctr = 30;
-static uint8_t plyr_lines_cleared = 0;
-static uint8_t plyr_level = 1;
-static uint16_t score = 0;
-char score_buf[6];
-static bool game_over = false;
+static uint8_t test_x, test_y, test_r;
+static uint8_t tetpos_x, tetpos_y;
+static uint8_t ticks = 0;
+static uint8_t selected_menu = MENU_HOST;
+static uint8_t menu_locations[4] = {5, 12, 18, 23};
+static uint8_t menu_lengths[4] = {4, 4, 3, 4};
 
-#define BLINKY_Y 183
-#define BLINKY 3
-#define BLINKY_EYES_BLACK 1
-#define BLINKY_EYES_R 2
-#define BLINKY_EYES_L 2
-
-#define I 0
-#define T 1
-#define Z 2
-#define S 3
-#define L 4
-#define J 5
-#define O 6
-
-#define R0 0
-#define R1 1
-#define R2 2
-#define R3 3
 
 // initialise the nabu library and display in G1 Graphics mode.
 void init() {
@@ -95,35 +104,13 @@ void init() {
   vdp_loadPatternToId((uint8_t)(0x80 + L * 8), tetris_block);
   vdp_loadPatternToId((uint8_t)(0x80 + S * 8), tetris_block);
 
+  // Load the sprite patterns
   vdp_loadSpritePatternNameTable(5, sprite_patterns);
 }
 
-// disable the vdp interrupt and exit
-void warmboot() {
-  vdp_disableVDPReadyInt();
-#if BIN_TYPE == BIN_HOMEBREW
-  __asm
-    di
-    rst 0x00
-  __endasm;
-#else
-  __asm
-    jp 0
-  __endasm;
-#endif
-}
 
-#define MENU_HOST 0
-#define MENU_JOIN 1
-#define MENU_ONEUP 2
-#define MENU_QUIT 3
-
-uint8_t selected_menu = MENU_HOST;
-uint8_t menu_locations[4] = {5, 12, 18, 23};
-uint8_t menu_lengths[4] = {4, 4, 3, 4};
-
-// Paint the title map
-void title() {
+// Paint the title map and initialise the blinky runner
+void paint_title_map() {
   memcpy(_vdp_textBuffer, title_map, 768);
   vdp_spriteInit(BLINKY, 1, 0, BLINKY_Y, 6);            // blinky
   vdp_spriteInit(BLINKY_EYES_R, 2, 0, BLINKY_Y, 15);    // eyes-right
@@ -133,7 +120,8 @@ void title() {
   vdp_refreshViewPort();
 }
 
-void init_oneup_game() {
+// Print the game map
+void paint_game_map() {
   memcpy(_vdp_textBuffer, game_map, 768);
   vdp_waitVDPReadyInt();
   vdp_refreshViewPort();
@@ -181,9 +169,6 @@ void clear_menu_highlight() {
   }
 }
 
-uint8_t blinky_x = 0;
-uint8_t eyedir = 0;
-
 void animate_blinky() {
 
   if (blinky_x < 208) {
@@ -204,11 +189,6 @@ void animate_blinky() {
   }
 }
 
-
-static uint8_t left_pressed = false;
-static uint8_t right_pressed = false;
-static uint8_t rotate_ccw_pressed = false;
-static uint8_t rotate_cw_pressed = false;
 
 void get_keyboard_input() {
   inkey = getKey();
@@ -239,10 +219,6 @@ void get_keyboard_input() {
     }
   }
 }
-
-static bool button_state = false;
-static bool down_state = false;
-static bool button_pressed = false;
 
 void get_joystick_input() {
   if ((ticks & 0x03) == 0x03) {
@@ -275,7 +251,6 @@ void get_joystick_input() {
   }
 }
 
-static uint8_t mp_in_packet = 0;
 void get_mp_in_packet() {
   mp_in_packet = 0;
 }
@@ -284,7 +259,7 @@ void send_mp_out_packet() {
   ;;
 }
 
-static bool _shape_fits(uint8_t t, int8_t x, int8_t y, int8_t r) {
+bool _shape_fits(uint8_t t, int8_t x, int8_t y, int8_t r) {
   const int8_t *rots = &piece_shapes[t][r][0][0];
   uint8_t i;
   for (i = 0; i < 4; ++i) {
@@ -297,7 +272,7 @@ static bool _shape_fits(uint8_t t, int8_t x, int8_t y, int8_t r) {
   return true;
 }
 
-static void _paint(uint8_t t, uint8_t glyph, uint8_t x, uint8_t y, int8_t r) {
+void _paint(uint8_t t, uint8_t glyph, uint8_t x, uint8_t y, int8_t r) {
   const int8_t *rots = &piece_shapes[t][r][0][0];
   uint8_t i;
   for (i = 0; i < 4; ++i) {
@@ -332,7 +307,7 @@ bool move_tet() {
 
 // SRS rotation.  dir is +1 for clockwise, -1 for counter-clockwise.
 // Tries the plain rotation first, then each of the 4 wall kick offsets.
-static bool rotate_tet(int8_t dir) {
+bool rotate_tet(int8_t dir) {
   uint8_t nr = (tet_r + dir) & 3;
   // wall_kicks transition order: 0>1 1>0 1>2 2>1 2>3 3>2 3>0 0>3
   // if (dir > 0) {
@@ -404,7 +379,6 @@ void drop_all(uint8_t row) {
 }
 // TODO: Write the inverse of drop all - lift all for multiplayer mode
 
-static uint16_t line_count_score[4] = { 100, 300, 500, 800 };
 
 void clear_lines() {
   uint8_t i = 23;
@@ -464,8 +438,8 @@ int new_block(void) {
 void new_tet() {
   current_tet = next_tet;
   next_tet = new_block();
-  erasetet(current_tet, 26,4,R0);
-  drawtet(next_tet, 26, 4, R0);
+  erasetet(current_tet, 26,4,0);
+  drawtet(next_tet, 26, 4, 0);
   tetpos_x = 15;
   tetpos_y = 2;
   tet_r = R0;
@@ -503,7 +477,7 @@ bool update_menu() {
       vdp_disableSprite(BLINKY_EYES_BLACK);
       vdp_disableSprite(BLINKY_EYES_L);
       vdp_disableSprite(BLINKY_EYES_R);
-      init_oneup_game();
+      paint_game_map();
       next_tet = new_block();
       new_tet();
       mp_mode = false;
@@ -531,7 +505,7 @@ bool update_menu() {
 
 void main() {
   init();
-  title();
+  paint_title_map();
 
   // MAIN GAME LOOP
   while (true) {
@@ -583,7 +557,7 @@ void main() {
         new_tet();  // force new tet - no ability to move tet after hard drop.
       } else if (esc_pressed) {
         gamemode = GAMEMODE_TITLE;
-        title();
+        paint_title_map();
         blinky_x = 0;
       }
       // a blocked move or a kicked rotation leaves test_* stale; resync
@@ -614,14 +588,14 @@ void main() {
       while (getKey() != 0x1B);
       gamemode = GAMEMODE_TITLE;
       game_over = false;
-      title();
+      paint_title_map();
       blinky_x = 0;
     }
 
     ticks++;
     ticks = ticks & 0x3F;
   }
-  // ALWAYS WARMBOOT to exit.  Restores textmode and bdos properly.
-  warmboot();
+  // ALWAYS hard reset to exit.  Restores textmode and bdos properly.
+  hardReset();
 }
 // vim: cc=120 tw=120 et:

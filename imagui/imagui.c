@@ -9,6 +9,7 @@
 #define PARENT_ITEMS_PER_PAGE 8   // Must be 8 so the description fits below. // shifts by 3 below assume 8
 
 #include "NABU-LIB.h"
+#include "nabu-games.h"
 #include "RetroNET-IAControl.h"
 
 #include "imagui.h"
@@ -16,10 +17,10 @@
 byte i = 0;
 byte state = 0;
 byte current_menu_id = 0;
-byte namebuf[64] = {0};
-byte authorbuf[16];
-byte tmpbuf[512];
-byte newsdate[20];
+char namebuf[64] = {0};
+char authorbuf[16];
+char tmpbuf[512];
+char newsdate[20];
 byte parent_id = 0;
 byte channel_id = 0;
 byte prev_channel_id = 0;
@@ -43,18 +44,6 @@ void shift(byte *text) __z88dk_fastcall {
 }
 
 
-/* Set the color of all patterns */
-void vdp_setPatternColor(uint8_t color) __z88dk_fastcall {
-    vdp_setWriteAddress(_vdpColorTableAddr);
-    for (uint16_t i = 0; i < 0x1800; i++) {
-        IO_VDPDATA = color;
-        nop();
-        nop();
-        nop();
-        nop();
-    }
-}
-
 /* utillity function to get stirng length */
 byte str_len(char *text) {
     byte l = 0;
@@ -73,23 +62,6 @@ void color_main_menu() {
     }
 }
 
-/* Prints into the frame buffer starting at x,y.  Truncates at end of line
- * preserving the border.
- */
-void printAtLocationBuf(uint8_t x, uint8_t y, uint8_t *text) {
-    uint16_t offset = y * _vdpCursorMaxXFull + x;
-    uint8_t *start = text;
-    while (*start != 0x00) {
-        if (x< 31) {
-            _vdp_textBuffer[offset] = *start;
-            offset++;
-            start++;
-            x++;
-        } else {
-            break;
-        }
-    }
-}
 
 /* Prints into the buffer starting at x,y.  Wraps at the boarder on space.*/
 void printWrappedAtLocationBuf(byte x, byte y, byte width, byte *text) {
@@ -166,44 +138,6 @@ void init(void) {
 }
 
 
-/* Delay by 1/60ths of a second*/
-void delay(byte frames) __z88dk_fastcall {
-    while(frames > 0) {
-        vdp_waitVDPReadyInt();
-        frames --;
-    }
-}
-
-/* Routine to send a hard reset to the Nabu so that it loads again from ROM.*/
-void hard_reset(void) {
-    __asm
-        // Disable interrupts
-        // di
-        ld a,0xf3;
-        ld (0x8880),a;
-
-        // Enable rom shadow
-        // lda a,0x02
-        ld a,0x3e;
-        ld (0x8881),a;
-        ld a,0x02;
-        ld (0x8882),a;
-
-        // out(0x00),a
-        ld a,0xd3;
-        ld (0x8883),a;
-        ld a,0x00;
-        ld (0x8884),a;
-
-        // restart at 0x00
-        // rst 0x00
-        ld a,0xc7;
-        ld (0x8885),a;
-
-        jp 0x8880;
-    __endasm;
-}
-
 /* Draws the MAP from imagui.h This is faster than a for loop */
 void draw_screen(void) {
     uint16_t count = 0;
@@ -259,7 +193,7 @@ void update_channels(void) {
 
     for(i=page_num * ITEMS_PER_PAGE - ITEMS_PER_PAGE; i<page_num * ITEMS_PER_PAGE; i++) {
         if (i<channel_length) {
-            ia_getChildName2(parent_id, i, namebuf);
+            ia_getChildName2(parent_id, i, (uint8_t*)namebuf);
             printAtLocationBuf(2, 3+(i%ITEMS_PER_PAGE), namebuf);
         }
     }
@@ -278,7 +212,7 @@ void update_parent_channels(void) {
     clear_main_panel();
     for(i=(parent_page_num-1) * PARENT_ITEMS_PER_PAGE; i<parent_page_num * PARENT_ITEMS_PER_PAGE; i++) {
         if (i<channel_length) {
-            ia_getParentName(i, namebuf);
+            ia_getParentName(i, (uint8_t*)namebuf);
             printAtLocationBuf(2, 3+(i%PARENT_ITEMS_PER_PAGE), namebuf);
         }
     }
@@ -319,7 +253,7 @@ void hilight_channel(void) {
     prev_channel_id = channel_id;
     // If we are in the parents then show the description below.
     if (state == 1) {
-        ia_getParentDescription(channel_id, tmpbuf);
+        ia_getParentDescription(channel_id, (uint8_t*)tmpbuf);
         for(byte i=1;i<31;i++) {
             vdp_setCharAtLocationBuf(i,11,0x1A);
             vdp_setCharAtLocationBuf(i,21,0x1A);
@@ -329,8 +263,8 @@ void hilight_channel(void) {
                 vdp_setCharAtLocationBuf(j,i,0x00);
             }
         }
-        shift(tmpbuf);
-        printWrappedAtLocationBuf(1,12,29,tmpbuf);
+        shift((uint8_t*)tmpbuf);
+        printWrappedAtLocationBuf(1,12,29,(uint8_t*)tmpbuf);
     }
     vdp_waitVDPReadyInt();
     vdp_refreshViewPort();
@@ -398,8 +332,8 @@ byte wait_for_joy(void) {
 /* Loads the parent channels into the HOME menu. */
 void load_parent_channels(void) {
     printAtLocationBuf(12,1,"                   ");
-    ia_getCurrentDateTimeStr("dd/MM/yyyy HH:mm",17,namebuf);
-    shift(namebuf);
+    ia_getCurrentDateTimeStr("dd/MM/yyyy HH:mm",17, (uint8_t*)namebuf);
+    shift((uint8_t*)namebuf);
     printAtLocationBuf(31-16,1,namebuf);
     channel_length = ia_getParentCount();
     parent_num_pages = (channel_length + PARENT_ITEMS_PER_PAGE - 1) >> 3;
@@ -443,28 +377,28 @@ void load_news(void) {
         vdp_setCharAtLocationBuf(i,5,0x1A);
         vdp_setCharAtLocationBuf(i,21,0x1A);
     }
-    ia_extended_getNewsTitleById(news_id, namebuf);
-    ia_extended_getNewsDateById(news_id, newsdate);
-    ia_extended_getNewsContentById(news_id, tmpbuf);
+    ia_extended_getNewsTitleById(news_id, (uint8_t*)namebuf);
+    ia_extended_getNewsDateById(news_id, (uint8_t*)newsdate);
+    ia_extended_getNewsContentById(news_id, (uint8_t*)tmpbuf);
     printAtLocationBuf(1,3,newsdate);
     printAtLocationBuf(3,4,namebuf);
 
-    shift(tmpbuf);
-    printWrappedAtLocationBuf(7,7,22,tmpbuf);
+    shift((uint8_t*)tmpbuf);
+    printWrappedAtLocationBuf(7,7,22,(uint8_t*)tmpbuf);
 
     draw_icon_box();
 
-    ia_extended_getNewsIconTilePattern(news_id, tmpbuf);
-    vdp_loadPatternToId(0xf0, tmpbuf);
-    vdp_loadPatternToId(0xf1, tmpbuf + 8);
-    vdp_loadPatternToId(0xf2, tmpbuf + 16);
-    vdp_loadPatternToId(0xf3, tmpbuf + 24);
+    ia_extended_getNewsIconTilePattern(news_id, (uint8_t*)tmpbuf);
+    vdp_loadPatternToId(0xf0, (uint8_t*)tmpbuf);
+    vdp_loadPatternToId(0xf1, (uint8_t*)tmpbuf + 8);
+    vdp_loadPatternToId(0xf2, (uint8_t*)tmpbuf + 16);
+    vdp_loadPatternToId(0xf3, (uint8_t*)tmpbuf + 24);
 
-    ia_extended_getNewsIconTileColor(news_id, tmpbuf);
-    vdp_loadColorToId(0xf0, tmpbuf);
-    vdp_loadColorToId(0xf1, tmpbuf + 8);
-    vdp_loadColorToId(0xf2, tmpbuf + 16);
-    vdp_loadColorToId(0xf3, tmpbuf + 24);
+    ia_extended_getNewsIconTileColor(news_id, (uint8_t*)tmpbuf);
+    vdp_loadColorToId(0xf0, (uint8_t*)tmpbuf);
+    vdp_loadColorToId(0xf1, (uint8_t*)tmpbuf + 8);
+    vdp_loadColorToId(0xf2, (uint8_t*)tmpbuf + 16);
+    vdp_loadColorToId(0xf3, (uint8_t*)tmpbuf + 24);
 
     vdp_setCharAtLocationBuf(3, 8, 0xf0);
     vdp_setCharAtLocationBuf(3, 9, 0xf1);
@@ -490,11 +424,11 @@ void load_about(void) {
         vdp_setCharAtLocationBuf(i,5,0x1A);
         vdp_setCharAtLocationBuf(i,21,0x1A);
     }
-    printWrappedAtLocationBuf(1,3,30, about_title);
-    printWrappedAtLocationBuf(1,8,30,about_descr);
+    printWrappedAtLocationBuf(1,3,30, (uint8_t*)about_title);
+    printWrappedAtLocationBuf(1,8,30,(uint8_t*)about_descr);
 
     vdp_setCharAtLocationBuf(1,22,0x1B);
-    ia_getAdapterVersion(namebuf);
+    ia_getAdapterVersion((uint8_t*)namebuf);
     sprintf(tmpbuf, "IA: %s", namebuf);
     printAtLocationBuf(1,20,tmpbuf);
     if (ia_getNewVersionAvailable()) {
@@ -508,9 +442,9 @@ void load_about(void) {
 void load_channel_detail(void) {
     clear_main_panel();
 
-    ia_getChildName2(parent_id, channel_id, namebuf);
-    ia_getChildAuthor2(parent_id, channel_id, authorbuf);
-    ia_getChildDescription2(parent_id, channel_id, tmpbuf);
+    ia_getChildName2(parent_id, channel_id, (uint8_t*)namebuf);
+    ia_getChildAuthor2(parent_id, channel_id, (uint8_t*)authorbuf);
+    ia_getChildDescription2(parent_id, channel_id, (uint8_t*)tmpbuf);
 
     printAtLocationBuf(1,3,namebuf);
     printAtLocationBuf(1,4,"By:");
@@ -519,22 +453,22 @@ void load_channel_detail(void) {
         vdp_setCharAtLocationBuf(i,5,0x1A);
         vdp_setCharAtLocationBuf(i,21,0x1A);
     }
-    shift(tmpbuf);
-    printWrappedAtLocationBuf(7,7,22,tmpbuf);
+    shift((uint8_t*)tmpbuf);
+    printWrappedAtLocationBuf(7,7,22,(uint8_t*)tmpbuf);
 
     draw_icon_box();
 
-    ia_getChildIconTilePattern2(parent_id, channel_id, tmpbuf);
-    vdp_loadPatternToId(0xf0, tmpbuf);
-    vdp_loadPatternToId(0xf1, tmpbuf + 8);
-    vdp_loadPatternToId(0xf2, tmpbuf + 16);
-    vdp_loadPatternToId(0xf3, tmpbuf + 24);
+    ia_getChildIconTilePattern2(parent_id, channel_id, (uint8_t*)tmpbuf);
+    vdp_loadPatternToId(0xf0, (uint8_t*)tmpbuf);
+    vdp_loadPatternToId(0xf1, (uint8_t*)tmpbuf + 8);
+    vdp_loadPatternToId(0xf2, (uint8_t*)tmpbuf + 16);
+    vdp_loadPatternToId(0xf3, (uint8_t*)tmpbuf + 24);
 
-    ia_getChildIconTileColor2(parent_id, channel_id, tmpbuf);
-    vdp_loadColorToId(0xf0, tmpbuf);
-    vdp_loadColorToId(0xf1, tmpbuf + 8);
-    vdp_loadColorToId(0xf2, tmpbuf + 16);
-    vdp_loadColorToId(0xf3, tmpbuf + 24);
+    ia_getChildIconTileColor2(parent_id, channel_id, (uint8_t*)tmpbuf);
+    vdp_loadColorToId(0xf0, (uint8_t*)tmpbuf);
+    vdp_loadColorToId(0xf1, (uint8_t*)tmpbuf + 8);
+    vdp_loadColorToId(0xf2, (uint8_t*)tmpbuf + 16);
+    vdp_loadColorToId(0xf3, (uint8_t*)tmpbuf + 24);
 
     vdp_setCharAtLocationBuf(3, 8, 0xf0);
     vdp_setCharAtLocationBuf(3, 9, 0xf1);
@@ -553,7 +487,7 @@ void load_channel_detail(void) {
  */
 void launch() {
     clear_main_panel();
-    ia_getChildName2(parent_id, channel_id, namebuf);
+    ia_getChildName2(parent_id, channel_id, (uint8_t*)namebuf);
     printAtLocationBuf(1, 5, "Loading...");
     printAtLocationBuf(1, 6, namebuf);
     vdp_waitVDPReadyInt();
@@ -561,7 +495,7 @@ void launch() {
 
     ia_setSelection2(parent_id, channel_id);
     delay(120);
-    hard_reset();
+    hardReset();
 }
 
 /* Main program loop.  This loop is responsible for managing all the navigation
@@ -569,7 +503,7 @@ void launch() {
  */
 void main(void) {
     init();
-    shift(about_descr);
+    shift((uint8_t*)about_descr);
     vdp_clearScreen();
     draw_screen();
 
@@ -580,8 +514,8 @@ void main(void) {
     news_id = news_length - 1;
     load_news();
 
-    ia_getCurrentDateTimeStr("dd/MM/yyyy HH:mm",17,namebuf);
-    shift(namebuf);
+    ia_getCurrentDateTimeStr("dd/MM/yyyy HH:mm",17,(uint8_t*)namebuf);
+    shift((uint8_t*)namebuf);
     printAtLocationBuf(31-16,1,namebuf);
 
     vdp_waitVDPReadyInt();
@@ -646,9 +580,9 @@ void main(void) {
                     parent_id = channel_id;
 
                     printAtLocationBuf(12,1,"                   ");
-                    ia_getParentName(parent_id, namebuf);
-                    shift(namebuf);
-                    printAtLocationBuf(31-str_len(namebuf),1,namebuf);
+                    ia_getParentName(parent_id, (uint8_t*)namebuf);
+                    shift((uint8_t*)namebuf);
+                    printAtLocationBuf(31-str_len((char*)namebuf),1,(char*)namebuf);
 
                     channel_id = 0;
                     load_channels();

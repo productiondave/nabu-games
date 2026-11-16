@@ -1,3 +1,4 @@
+#include "NABU-LIB.h"
 #include <string.h>
 //Set all values in the color table to color.
 void vdp_setPatternColor(uint8_t color) {
@@ -11,9 +12,9 @@ void vdp_setPatternColor(uint8_t color) {
     }
 }
 
-void printAtLocationBuf(uint8_t x, uint8_t y, uint8_t *text) {
+void printAtLocationBuf(uint8_t x, uint8_t y, char *text) {
     uint16_t offset = y * _vdpCursorMaxXFull + x;
-    uint8_t *start = text;
+    char *start = text;
 
     while (*start != 0x00) {
 
@@ -35,12 +36,13 @@ void delay(uint8_t frames) {
 }
 
 void hardReset(void) {
+#ifdef BIN_TYPE
     __asm
         // Disable interrupts
         // di
         ld a,0xf3;
         ld (0x8880),a;
-        
+
         // Enable rom shadow
         // lda a,0x02
         ld a,0x3e;
@@ -58,7 +60,12 @@ void hardReset(void) {
         // rst 0x00
         ld a,0xc7;
         ld (0x8885),a;
-        
+
         jp 0x8880;
     __endasm;
+#else
+  __asm
+    jp 0;
+  __endasm;
+#endif
 }

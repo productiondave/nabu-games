@@ -250,12 +250,14 @@ void new_game(void) {
     bulletx = 0;
     bullety = 176;
     bullet_active = false;
-    bullet_t_x, bullet_t_y = 0;
+    bullet_t_x = 0;
+    bullet_t_y = 0;
     first_bomb_delay = 120;  //2 seconds before first bomb.
     bombx = 0;
     bomby = 0;
     bomb_active = false;
-    bomb_t_x, bomb_t_y = 0;
+    bomb_t_x = 0;
+    bomb_t_y = 0;
     explode_active = 0;
     if( !level_up) {
         score = 0;
@@ -628,14 +630,5 @@ void main(void) {
     vdp_disableVDPReadyInt();
     initNABULIBAudio(); //Make sure to reset audio.
 
-    #if BIN_TYPE == BIN_HOMEBREW
-    __asm
-        di
-        rst 0x00
-    __endasm;
-    #else
-    __asm
-        jp 0
-    __endasm;
-    #endif
+    hardReset();
 }

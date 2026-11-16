@@ -14,19 +14,9 @@ uint8_t block[8] = {0x7E,0xFF,0xC3,0xDB,0xDB,0xC3,0xFF,0x7E}; /*1  - 0x0c - tetr
                     //   0     8    10    18    20    28   30     38    40    48    50    58    60    68   70    78     80    88    90    98    A0    A8    B0    B8    C0    C8    D0    D8    E0   E8    F0    F8
 uint8_t colors[32] = {0x51, 0x51, 0x51, 0x51, 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x51, 0x71, 0x41, 0x91, 0xB1, 0x31, 0x61, 0xD1, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41 };
 
-uint8_t tb[64];
-uint8_t tb8[4];
-uint8_t tb16[6];
-
-void add_pattern(uint8_t* pat, uint8_t pat_num) {
-    vdp_setWriteAddress(_vdpPatternGeneratorTableAddr + (pat_num * 8));
-    for(uint8_t i=0; i<8; i++) {
-        IO_VDPDATA = pat[i];
-        nop();
-        nop();
-        nop();
-    }
-}
+char tb[64];
+char tb8[4];
+char tb16[6];
 
 void initDisplay(void) {
     initNABULib();
@@ -34,17 +24,17 @@ void initDisplay(void) {
     vdp_clearVRAM();
     vdp_initG1Mode(1, true, false, false, false); //uint8_t bgColor, bool bigSprites, bool scaleSprites, bool autoScroll, don't split thirds
     vdp_enableVDPReadyInt();
-    vdp_loadPatternTable(FAT,0x330);
+    vdp_loadPatternTable((uint8_t*)FAT,0x330);
     //Load same colour into every colour table cell.
 
     // place the block patterns for different colours in the gen table after 0x80
-    add_pattern(block, 0x80);
-    add_pattern(block, 0x88);
-    add_pattern(block, 0x90);
-    add_pattern(block, 0x98);
-    add_pattern(block, 0xA0);
-    add_pattern(block, 0xA8);
-    add_pattern(block, 0xB0);
+    vdp_loadPatternToId(0x80, block);
+    vdp_loadPatternToId(0x88, block);
+    vdp_loadPatternToId(0x90, block);
+    vdp_loadPatternToId(0x98, block);
+    vdp_loadPatternToId(0xA0, block);
+    vdp_loadPatternToId(0xA8, block);
+    vdp_loadPatternToId(0xB0, block);
 
     vdp_loadColorTable(colors, 32);
 
@@ -238,7 +228,7 @@ void play(void) {
                 nt_handleNote();
             }
 
-            if (ticks & 6 == 6) {  //only take joystick input every 6th tick (every 100ms)
+            if ((ticks & 6) == 6) {  //only take joystick input every 6th tick (every 100ms)
                 if (getJoyStatus(0) & Joy_Left) {
                     clearTet(x,y,t,f);
                     if(isSpaceFree(x-1,y,t,f)) {
@@ -482,14 +472,5 @@ void main(void) {
         play();
     }
     vdp_disableVDPReadyInt();
-    #if BIN_TYPE == BIN_HOMEBREW
-    __asm
-        di
-        rst 0x00
-    __endasm;
-    #else
-    __asm
-        jp 0
-    __endasm;
-    #endif
+    hardReset();
 }
