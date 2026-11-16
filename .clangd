@@ -4,12 +4,12 @@ CompileFlags:
     - "-nostdinc"
 
     # 2. z88dk headers (NABU-LIB uses -compiler=sdcc by default)
-    - "-isystem/home/davelatham/dev/z80/z88dk/include/_DEVELOPMENT/sdcc"
-    - "-isystem/home/davelatham/dev/z80/z88dk/include"
+    - "-isystem../z88dk/include/_DEVELOPMENT/sdcc"
+    - "-isystem../z88dk/include"
 
     # 3. libnabu generated headers (NABU-LIB.h etc.)
-    - "-I/home/davelatham/dev/z80/nabu-games/.clangd-stub"
-    - "-I/home/davelatham/dev/z80/libnabu/gen/include"
+    - "-I.clangd-stub"
+    - "-I../libnabu/gen/include"
 
     # 4. Target & compiler macros for NABU + SDCC
     - "-DBIN_TYPE=BIN_CPM"
@@ -18,7 +18,7 @@ CompileFlags:
     - "-D__Z80"
     - "-D__SDCC"
 
-    - "-I/home/davelatham/dev/z80/nabu-games/include"
+    - "-I./include"
 
     # 5. Stub out SDCC / z88dk non-standard C extensions
     - "-D__preserves_regs(...)="
@@ -40,10 +40,16 @@ CompileFlags:
     # 6. Force 16-bit ints and pointers to match Z80 architecture
     - "--target=avr"
 
+    # 7. Disable floating point and other unsupported types
+    - "-D_Float16=float"
+    - "-D__FLT16_MAX__="
+
 Diagnostics:
   Suppress:
     # NABU-LIB.h directly #includes NABU-LIB.c, which can trigger unused/inline warnings
     - "pp_including_mainfile_in_preamble"
     # Games use `void main()` (z88dk/SDCC convention)
     - "main-return-type"
+    # Suppress _Float16 errors from AVR target (used for 16-bit int/pointer)
+    - "invalid_width_spec"
 
