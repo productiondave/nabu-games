@@ -6,16 +6,22 @@
 #include "nabu-games.h"
 #include "tetris2p.h"
 #include "tetris2p_patterns.h"
-#include "tetris-nt.h"
+#include "tetris_main_theme.h"
+#include "tetris_theme_b.h"
+#include "tetris_theme_c.h"
 #include <string.h>
 
 // The character pattern for a tetris block
 unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01};
 
+#define TETRISMP_GAME_ID -1
+
 #define GAMEMODE_TITLE 0
 #define GAMEMODE_PLAYING 1
 #define GAMEMODE_GAMEOVER 2
-#define GAMEMODE_MP 3
+#define GAMEMODE_JOINING 3
+#define GAMEMODE_HOSTING 4
+#define GAMEMODE_BANNER 5
 
 #define MENU_HOST 0
 #define MENU_JOIN 1
@@ -63,6 +69,7 @@ static bool mp_mode = false;
 static bool space_pressed = false;
 static char score_buf[6];
 static int8_t bag_cp = 6;
+static uint8_t banner_timeout = 0;
 static int8_t tet_r;
 static size_t seed = 0;
 const uint16_t line_count_score[4] = { 100, 300, 500, 800 };
@@ -89,7 +96,8 @@ static uint8_t ticks = 0;
 const uint8_t speeds[21] = {53,49,45,41,37,33,28,22,17,11,10,9,8,7,6,6,5,5,4,4,3};
 static uint8_t speed = 53;
 static uint8_t speed_ctr = 53;
-
+static uint16_t mp_session_id;
+static uint8_t mp_my_id;
 
 static unsigned char * songs[3] = {(unsigned char*)tetris_main_theme, (unsigned char*)tetris_theme_b, (unsigned char*)tetris_theme_c};
 static unsigned char current_song  = 0;
@@ -180,6 +188,38 @@ void clear_menu_highlight() {
   }
 }
 
+void display_banner(char *text, bool wait) {
+  char line[33];
+  uint8_t len, row = 12;
+
+  gamemode = GAMEMODE_BANNER;
+  memset(&_vdp_textBuffer[11*32], ' ', 5*32);
+
+  while (*text && row < 16) {
+    len = 0;
+    while (*text && *text != '\n' && len < 32)
+      line[len++] = *text++;
+    line[len] = 0;
+    if (*text == '\n') text++;
+    centerText(line, row++);
+  }
+  vdp_waitVDPReadyInt();
+  vdp_refreshViewPort();
+  if (wait) {
+     while (!getKey());
+     gamemode = GAMEMODE_TITLE;
+     paint_title_map();
+  } else {
+    banner_timeout = 60;
+    vdp_waitVDPReadyInt();
+    vdp_refreshViewPort();
+    while (banner_timeout-- > 0)
+      vdp_waitVDPReadyInt();
+    paint_title_map();
+    gamemode = GAMEMODE_TITLE;
+  }
+}
+
 // Animates the blinky runner.  It moves from left to right and lands on the copyright symbol.
 // It then starts looking shifty.
 void animate_blinky() {
@@ -266,6 +306,18 @@ void get_joystick_input() {
 }
 
 // TODO: Multiplayer code
+bool mp_init_multiplayer() {
+  if (!mp_isSupported()) return false;
+  return mp_init(TETRISMP_GAME_ID);
+}
+
+  
+void mp_leave_game() {
+}
+
+void mp_end_host() {
+}
+
 void get_mp_in_packet() {
   mp_in_packet = 0;
 }
@@ -382,15 +434,15 @@ bool drop_tet() {
 // Tetris game logic: drops the tet all the way down as quickly as possible.  Accumulates score as it goes.  Score is
 // increased by 1 for every cell dropped plus 1 at the end.
 void hard_drop_tet() {
-  nt2_sfx(tetris_main_theme, TETRIS_MAIN_THEME_SFX_DROP, 1);
+  nt2_sfx(tetris_main_theme, TETRIS_MAIN_THEME_SFX_DROP, 2);
   //playNoteEnvelope(1,24,15);
   uint8_t cells_dropped = 0;
   do {
     test_y ++;
     cells_dropped ++;
     vdp_waitVDPReadyInt();
-    vdp_refreshViewPort();
     nt2_tick();
+    vdp_refreshViewPort();
   } while (move_tet());
   score += cells_dropped + 1;
   sprintf(score_buf, "%5d", score);
@@ -429,7 +481,6 @@ void clear_lines() {
       }
     }
     if (line_cleared) {
-      nt2_sfx(tetris_main_theme, TETRIS_MAIN_THEME_SFX_CLEAR, 1);
       line_count ++;
       drop_all(i);  // row i now holds the old row i-1: re-test it
     } else {
@@ -438,6 +489,11 @@ void clear_lines() {
   }
 
   if (line_count > 0) {
+    if (line_count == 4) {
+      nt2_sfx(tetris_main_theme, TETRIS_MAIN_THEME_SFX_TETRIS, 2);
+    } else {
+      nt2_sfx(tetris_main_theme, TETRIS_MAIN_THEME_SFX_CLEAR, 2);
+    }
     uint8_t old_tens = plyr_lines_cleared / 10;
     plyr_lines_cleared += line_count;
 
@@ -525,12 +581,37 @@ bool update_menu() {
   } else if (selected_menu == MENU_HOST) {
     if (space_pressed || button_pressed) {
       if (!mp_isSupported()) {
-        centerText("MUTIPLAYER MODE NOT SUPPORTED", 14);
-        centerText("Update your Internet Adapter", 15);
+        display_banner("MULTIPLAYER MODE NOT SUPPORTED\nUpdate your Internet Adapter", false);
       } else {
-        centerText("Starting new multiplayer game", 14);
+        display_banner("STARTING MULTIPLAYER GAME", false);
         // Here is where mp_create is called.
         mp_mode = true;
+        if (mp_init_multiplayer()) {
+          if (mp_create(2, MP_FLAG_NO_DISCORD|MP_FLAG_AUTO_START, NULL, NULL, "TetrisMP", "Multiplayer Tetris", &mp_session_id, &mp_my_id)) {
+            gamemode = GAMEMODE_HOSTING;
+          } else {
+            display_banner("COULD NOT INIT MP GAME", false);
+            gamemode = GAMEMODE_TITLE;
+            paint_title_map();
+            blinky_x = 0;
+          }
+        }
+        display_banner("COULD NOT INIT MP GAME", false);
+      }
+    }
+  } else if (selected_menu == MENU_JOIN) {
+    if (space_pressed || button_pressed) {
+      if (!mp_isSupported()) {
+        display_banner("MULTIPLAYER MODE NOT SUPPORTED\nUpdate your Internet Adapter", false);
+      } else if (mp_init_multiplayer()) {
+        gamemode = GAMEMODE_JOINING;
+        mp_mode = true;
+      } else {
+        display_banner("COULD NOT START MULIPLAYER MODE\nMultiplayer mode is disabled", false);
+        mp_mode = false;
+        gamemode = GAMEMODE_TITLE;
+        paint_title_map();
+        blinky_x = 0;
       }
     }
   }
@@ -557,10 +638,6 @@ void main() {
     rotate_ccw_pressed = false;
     rotate_cw_pressed = false;
     button_pressed = false;
-
-    if ((gamemode == GAMEMODE_PLAYING) && mp_mode) {
-      get_mp_in_packet();
-    }
 
     if (gamemode == GAMEMODE_TITLE) {
       animate_blinky();
@@ -612,32 +689,18 @@ void main() {
         nt2_stop();
         gamemode = GAMEMODE_GAMEOVER;
       }
-      nt2_tick();
 
       vdp_waitVDPReadyInt();
+      nt2_tick();
+
       // TODO: Add sprite animations here.
 
       // NOTE: It's not clear yet when we need to refresh the viewport.  There really isn't much time.  Critical
       // features are the graphics ones so they get done first after vblank fires.
       vdp_refreshViewPort();
 
-      // get the incomming Multiplayer data immediately after refreshing the viewport and after the sprites have been
-      // animated.
-      get_mp_in_packet();
-
     } else if (gamemode == GAMEMODE_GAMEOVER) {
-      printAtLocationBuf(0, 11,"                                ");
-      printAtLocationBuf(0, 12,"                                ");
-      printAtLocationBuf(0, 13,"                                ");
-      printAtLocationBuf(0, 14,"                                ");
-      printAtLocationBuf(0, 15,"                                ");
-      centerText("GAME OVER", 12);
-      centerText("PRESS ESC TO RETURN", 13);
-      centerText("TO MAIN MENU", 14);
-      vdp_waitVDPReadyInt();
-      vdp_refreshViewPort();
-      while (getKey() != 0x1B);
-      gamemode = GAMEMODE_TITLE;
+      display_banner("GAME OVER\nPRESS ANY KEY TO RETURN TO MAIN MENU", true);
       game_over = false;
       paint_title_map();
       blinky_x = 0;
