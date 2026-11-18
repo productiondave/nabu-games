@@ -9,7 +9,6 @@ CompileFlags:
 
     # 3. libnabu generated headers (NABU-LIB.h etc.)
     - "-I.clangd-stub"
-    - "-I../libnabu/gen/include"
 
     # 4. Target & compiler macros for NABU + SDCC
     - "-DBIN_TYPE=BIN_CPM"

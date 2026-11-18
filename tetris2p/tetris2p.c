@@ -1,10 +1,12 @@
 #define DISABLE_CURSOR
 #include "NABU-LIB.h"
+#include "NabuTrackerV2.h"
+#include "RetroNET-Multiplayer.h"
 
 #include "nabu-games.h"
 #include "tetris2p.h"
 #include "tetris2p_patterns.h"
-#include "RetroNET-Multiplayer.h"
+#include "tetris-nt.h"
 #include <string.h>
 
 // The character pattern for a tetris block
@@ -63,7 +65,7 @@ static char score_buf[6];
 static int8_t bag_cp = 6;
 static int8_t tet_r;
 static size_t seed = 0;
-static uint16_t line_count_score[4] = { 100, 300, 500, 800 };
+const uint16_t line_count_score[4] = { 100, 300, 500, 800 };
 static uint16_t score = 0;
 static uint8_t bag[7] = {0,1,2,3,4,5,6};
 static uint8_t blinky_x = 0;
@@ -81,17 +83,21 @@ static uint8_t right_pressed = false;
 static uint8_t rotate_ccw_pressed = false;
 static uint8_t rotate_cw_pressed = false;
 static uint8_t selected_menu = MENU_HOST;
-static uint8_t speed = 30;
-static uint8_t speed_ctr = 30;
 static uint8_t test_x, test_y, test_r;
 static uint8_t tetpos_x, tetpos_y;
 static uint8_t ticks = 0;
+const uint8_t speeds[21] = {53,49,45,41,37,33,28,22,17,11,10,9,8,7,6,6,5,5,4,4,3};
+static uint8_t speed = 53;
+static uint8_t speed_ctr = 53;
 
 
+static unsigned char * songs[3] = {(unsigned char*)tetris_main_theme, (unsigned char*)tetris_theme_b, (unsigned char*)tetris_theme_c};
+static unsigned char current_song  = 0;
 
 // initialise the nabu library and display in G1 Graphics mode.
 void init() {
   initNABULib();
+  nt2_init(tetris_main_theme);
   vdp_clearVRAM();
   vdp_initG1Mode(VDP_DARK_YELLOW, true, false, false, false);
   vdp_enableVDPReadyInt();
@@ -376,12 +382,15 @@ bool drop_tet() {
 // Tetris game logic: drops the tet all the way down as quickly as possible.  Accumulates score as it goes.  Score is
 // increased by 1 for every cell dropped plus 1 at the end.
 void hard_drop_tet() {
+  nt2_sfx(tetris_main_theme, TETRIS_MAIN_THEME_SFX_DROP, 1);
+  //playNoteEnvelope(1,24,15);
   uint8_t cells_dropped = 0;
   do {
     test_y ++;
     cells_dropped ++;
     vdp_waitVDPReadyInt();
     vdp_refreshViewPort();
+    nt2_tick();
   } while (move_tet());
   score += cells_dropped + 1;
   sprintf(score_buf, "%5d", score);
@@ -420,6 +429,7 @@ void clear_lines() {
       }
     }
     if (line_cleared) {
+      nt2_sfx(tetris_main_theme, TETRIS_MAIN_THEME_SFX_CLEAR, 1);
       line_count ++;
       drop_all(i);  // row i now holds the old row i-1: re-test it
     } else {
@@ -442,9 +452,7 @@ void clear_lines() {
       plyr_level ++;
       sprintf(score_buf, "%2d", plyr_level);
       printAtLocationBuf(23, 18, score_buf);
-      if (speed >= 5) {
-        speed -= 5;
-      }
+      speed = speeds[plyr_level];
     }
   }
 }
@@ -511,6 +519,8 @@ bool update_menu() {
       next_tet = new_block();
       new_tet();
       mp_mode = false;
+      current_song = 0;
+      nt2_init(tetris_main_theme); // Always start on main theme.
     }
   } else if (selected_menu == MENU_HOST) {
     if (space_pressed || button_pressed) {
@@ -584,6 +594,7 @@ void main() {
         clear_lines();
         new_tet();  // force new tet - no ability to move tet after hard drop.
       } else if (esc_pressed) {
+        nt2_stop();
         gamemode = GAMEMODE_TITLE;
         paint_title_map();
         blinky_x = 0;
@@ -598,8 +609,11 @@ void main() {
         new_tet();
       }
       if (game_over) {
+        nt2_stop();
         gamemode = GAMEMODE_GAMEOVER;
       }
+      nt2_tick();
+
       vdp_waitVDPReadyInt();
       // TODO: Add sprite animations here.
 
@@ -628,12 +642,24 @@ void main() {
       paint_title_map();
       blinky_x = 0;
     }
-    // The game ticks run from 0 to 63 and apply to all game modes.  They are used to mark various counters and timers
+    if (!nt2_isPlaying()) {
+      if (current_song < 2) current_song ++;
+      else current_song = 0;
+      nt2_init(songs[current_song]);
+    }
+
+    // Ticks apply to all game modes.  They are used to mark various counters and timers
     // thorught the game loop.
     ticks++;
-    ticks = ticks & 0x3F;
   }
   // ALWAYS hard reset to exit.  Restores textmode and bdos properly.
+#if BIN_TYPE==BIN_HOMEBREW
   hardReset();
+#else
+  vdp_disableVDPReadyInt();
+  __asm
+    jp 0;
+  __endasm;
+#endif
 }
 // vim: cc=120 tw=120 et:

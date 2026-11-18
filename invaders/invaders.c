@@ -373,7 +373,7 @@ void game(void) {
                     if (alien_note_index > 3)
                         alien_note_index = 0;
                     //ayWrite(AY_CHB_AMPL, 0x08);
-                    playNoteDelay(1, alien_notes[alien_note_index], 6);
+                    playNoteEnvelope(1, alien_notes[alien_note_index], 6);
                     ayWrite(AY_CHC_AMPL, 0b00000000); //disable noise channel
                     beat_counter = 4;
                 }

@@ -145,7 +145,7 @@ uint8_t checkCompletedLines(uint8_t *lines) __z88dk_fastcall {
         if (complete) {
             lines[completed_lines] = i;     // store the completed line number in the lines array.
             completed_lines ++;
-            playNoteDelay(2,67,25);
+            playNoteEnvelope(2,67,25);
             if( completed_lines == 4 ) {      // We can't clear more than 4 lines at once.
                 break;
             }
@@ -248,7 +248,7 @@ void play(void) {
                     }
                 }
                 if (getJoyStatus(0) & Joy_Down && dn_state == 0) {
-                    playNoteDelay(2,24,15);
+                    playNoteEnvelope(2,24,15);
                     game_speed = 1;     // cant be 0 because of modulus of game ticks.
                     dn_state = 1;
                     hard_drop_flag = 1; // add fallen lines to score during hard drop.
@@ -332,7 +332,7 @@ void play(void) {
                         displayTet(x,y,t,f);
                     }
                 } else if (key == ' ') {
-                    playNoteDelay(2,24,15);
+                    playNoteEnvelope(2,24,15);
                     game_speed = 1;     // cant be 0 because of modulus of game ticks.
                     hard_drop_flag = 1; // guidelines state that score increases for each line passed in a hard drop
                     score = score + 1;  // guidelines state that score += 1 when hard dropping.
