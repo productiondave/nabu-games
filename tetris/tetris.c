@@ -472,5 +472,12 @@ void main(void) {
         play();
     }
     vdp_disableVDPReadyInt();
+#if BIN_TYPE==BIN_HOMEBREW
     hardReset();
+#else
+    vdp_disableVDPReadyInt();
+    __asm
+      jp 0;
+    __endasm;
+#endif
 }
