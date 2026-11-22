@@ -24,16 +24,14 @@ unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01}
 #define GAMEMODE_TITLE 0
 #define GAMEMODE_PLAYING 1
 #define GAMEMODE_GAMEOVER 2
-#define GAMEMODE_JOINING 3
-#define GAMEMODE_HOSTING 4
 #define GAMEMODE_BANNER 5
-#define GAMEMODE_WAITING 6
 #define GAMEMODE_QUIT 255
 
-#define MENU_HOST 0
-#define MENU_JOIN 1
-#define MENU_ONEUP 2
-#define MENU_QUIT 3
+#define MENU_ONEUP 0
+#define MENU_TWOUP 1
+#define MENU_QUIT 2
+
+#define MP_SESSION_NAME "TetrisMP" // only one session ever exists: first player hosts, next joins
 
 #define BLINKY_Y 183
 #define BLINKY 3
@@ -41,8 +39,8 @@ unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01}
 #define BLINKY_EYES_R 2
 #define BLINKY_EYES_L 2
 
-#define POLL_FRAMES 30 // poll every 1/2 second
-#define WAIT_ATTEMPTS 60 // timout after 30 seconds.  TODO: Make this longer for production.
+#define BANNER_SECONDS 2 // how long a timed banner stays up (60 frames per second)
+#define POLL_MASK 0x1F // poll the multiplayer status every 32 frames
 
 #define BK ((uint8_t)((uint16_t)VDP_BLACK << 4) | 1)
 #define MG ((uint8_t)((uint16_t)VDP_MED_GREEN << 4) | 1)
@@ -89,7 +87,7 @@ static size_t seed = 0;
 static uint16_t mp_session_id;
 static uint16_t score = 0;
 static uint8_t bag[7] = {0,1,2,3,4,5,6};
-static uint8_t banner_timeout = 0;
+static uint16_t banner_timeout = 0;
 static uint8_t blinky_x = 0;
 static uint8_t current_tet, next_tet;
 static uint8_t eyedir = 0;
@@ -97,8 +95,8 @@ static uint8_t gamemode = 0;
 static uint8_t hourglass_frame = 12; // NOTE: CHECK THIS
 static uint8_t inkey = 0;
 static uint8_t left_pressed = false;
-static uint8_t menu_lengths[4] = {4, 4, 3, 4};
-static uint8_t menu_locations[4] = {5, 12, 18, 23};
+static uint8_t menu_lengths[3] = {3, 3, 4};
+static uint8_t menu_locations[3] = {7, 14, 21};
 static uint8_t mp_in_packet = 0;
 static uint8_t mp_my_id;
 static uint8_t plyr_level = 1;
@@ -106,14 +104,15 @@ static uint16_t plyr_lines_cleared = 0;
 static uint8_t right_pressed = false;
 static uint8_t rotate_ccw_pressed = false;
 static uint8_t rotate_cw_pressed = false;
-static uint8_t selected_menu = MENU_HOST;
+static uint8_t selected_menu = MENU_ONEUP;
 static uint8_t speed = 53;
 static uint8_t speed_ctr = 53;
 static uint8_t result = MP_OK;
 static uint8_t test_x, test_y, test_r;
 static uint8_t tetpos_x, tetpos_y;
 static uint8_t ticks = 0;
-static uint16_t wait_attempts = 0;
+static bool mp_host = false;    // true if this machine created the session
+static bool mp_started = false; // true once the 2 player game has begun
 static unsigned char * songs[3] = {(unsigned char*)tetris_main_theme, (unsigned char*)tetris_theme_b, (unsigned char*)tetris_theme_c};
 static unsigned char current_song  = 0;
 
@@ -128,11 +127,6 @@ static unsigned char current_song  = 0;
 //   rxWaiting    packets queued in the adapter for mp_recv() (capped at 255)
 // Others: myId, rosterRev, dataRev, chatWaiting, endReason.
 MpStatus      _status;
-
-// Filled by mp_getStartInfo() once the game starts. Fields used: seed (identical
-// on every machine) and startTime (different for every start, so it tells one game
-// from the next). All zero before the first start.
-MpStartInfo   _start;
 
 
 // initialise the nabu library and display in G1 Graphics mode.
@@ -165,7 +159,7 @@ void paint_title_map() {
   vdp_spriteInit(BLINKY, 1, 0, BLINKY_Y, 6);            // blinky
   vdp_spriteInit(BLINKY_EYES_R, 2, 0, BLINKY_Y, 15);    // eyes-right
   vdp_spriteInit(BLINKY_EYES_BLACK, 4, 0, BLINKY_Y, 1); // eyes-right
-  selected_menu = MENU_HOST;
+  selected_menu = MENU_ONEUP;
   vdp_waitVDPReadyInt();
   vdp_refreshViewPort();
 }
@@ -253,7 +247,7 @@ void display_banner(bool wait, char *fmt, ...) {
      paint_title_map();
      blinky_x = 0;
   } else {
-    banner_timeout = 180;
+    banner_timeout = BANNER_SECONDS * 60;
     vdp_waitVDPReadyInt();
     vdp_refreshViewPort();
     while (banner_timeout-- > 0)
@@ -574,6 +568,26 @@ void new_tet() {
   drawtet(current_tet, tetpos_x, tetpos_y, tet_r);
 }
 
+// Writes a label centered in the 10 column meter panel (columns 0-9), clearing whatever was there.
+static void meter_label_line(uint8_t row, char *text) {
+  memset(&_vdp_textBuffer[row * 32], ' ', 10);
+  printAtLocationBuf((10 - strlen(text)) / 2, row, text);
+}
+
+// Sets the label above the attack meter to match the current game type.
+void update_meter_label() {
+  if (!mp_mode) {
+    meter_label_line(0, "SINGLE");
+    meter_label_line(1, "PLAYER");
+  } else if (mp_host && !mp_started) {
+    meter_label_line(0, "WAITING");
+    meter_label_line(1, "PLAYER TWO");
+  } else {
+    meter_label_line(0, "ATTACK");
+    meter_label_line(1, "METER");
+  }
+}
+
 void start_new_game() {
   gamemode = GAMEMODE_PLAYING;
   srand(seed);
@@ -582,6 +596,7 @@ void start_new_game() {
   vdp_disableSprite(BLINKY_EYES_L);
   vdp_disableSprite(BLINKY_EYES_R);
   paint_game_map();
+  update_meter_label();
   score = 0;
   plyr_lines_cleared = 0;
   plyr_level = 1;
@@ -592,97 +607,129 @@ void start_new_game() {
   update_stats();
   next_tet = new_block();
   new_tet();
-  mp_mode = false;
   current_song = 0;
   nt2_init(tetris_main_theme); // Always start on main theme.
 }
 
-// polls status and waitis for start event from mp server.
-// allows escape to exit and return to title.  If hosting, this nukes the game that was created.
-void gamemode_waiting() {
-  while (wait_attempts-- > 0) {
-    delay(POLL_FRAMES);
+// True while a joining player waits for the host to start the game.  The music stays off during this time.
+static bool joiner_waiting() {
+  return mp_mode && !mp_host && !mp_started;
+}
 
-    // mp_status(): cheap poll, see _status above for the fields
-    mp_status(&_status);
+// Leaves the multiplayer session (if any) and clears the multiplayer state.  If we are the host this removes the
+// session from the server, so no stale host is left behind.
+void mp_leave_game() {
+  if (mp_mode) mp_shutdown();
+  mp_mode = false;
+  mp_host = false;
+  mp_started = false;
+}
 
-    if (_status.state == MP_STATE_CLOSED || _status.state == MP_STATE_ENDED || _status.state == MP_STATE_NONE) {
-      display_banner(true, "MP: SESSION CLOSED\n(Press a key)");
-      mp_mode = false;
-      gamemode = GAMEMODE_TITLE;
+// Returns the id of the TetrisMP session on the server, or 0 if there isn't one.
+uint16_t find_session() {
+  uint8_t count = 0, i;
+  MpSessionInfo info;
+  if (mp_listSessions(MP_LIST_ALL, &count) != MP_OK) return 0;
+  for (i = 0; i < count; i++) {
+    mp_getSessionInfo(i, &info);
+    if (info.sessionId != 0 && strncmp((char *)info.name, MP_SESSION_NAME, sizeof(info.name)) == 0)
+      return info.sessionId;
+  }
+  return 0;
+}
+
+// Two player entry point.  If a session already exists we join it, otherwise we create it and become the host.
+// Either way we go straight into a game; the host's game restarts when the second player arrives.
+void gamemode_2p() {
+  uint16_t sid;
+
+  if (!mp_isSupported()) {
+    display_banner(true, "MP: MODE NOT SUPPORTED\nUpdate your Internet Adapter\n(Press a key)");
+    return;
+  }
+  centerText("*** PLEASE WAIT ***", 16);
+  vdp_waitVDPReadyInt();
+  vdp_refreshViewPort();
+
+  if (!mp_init_multiplayer()) {
+    display_banner(true, "MP: COULD NOT INIT\n%s\n(Press a key)", mp_resultName(result));
+    mp_shutdown();
+    return;
+  }
+
+  sid = find_session();
+  if (sid != 0) {
+    result = mp_join(sid, NULL, "PLAYER", &mp_my_id);
+    if (result != MP_OK) {
+      display_banner(true, "MP: COULD NOT JOIN\n%s\n(Press a key)", mp_resultName(result));
       mp_shutdown();
       return;
     }
+    mp_host = false;
+  } else {
+    result = mp_create(2, MP_FLAG_NO_DISCORD, NULL, NULL, MP_SESSION_NAME, "Multiplayer Tetris", &mp_session_id, &mp_my_id);
+    if (result != MP_OK) {
+      display_banner(true, "MP: COULD NOT CREATE GAME\n%s\n(Press a key)", mp_resultName(result));
+      mp_shutdown();
+      return;
+    }
+    mp_host = true;
+  }
+  mp_mode = true;
+  mp_started = false;
+  if (mp_host) {
+    start_new_game(); // host plays solo until the second player arrives
+  } else {
+    // Joiner: show the game screen with a banner and wait for the host to start the game.
+    nt2_stop(); // silence the music completely while we wait
+    current_song = 0;
+    paint_game_map();
+    update_meter_label();
+    display_banner(false, "GAME STARTING");
+    gamemode = GAMEMODE_PLAYING;
+  }
+}
 
-    if ((_status.flags & MP_STATUS_IS_HOST) && _status.playerCount == 2) {
+// Polls the multiplayer session while playing.  The host starts the game when the second player arrives; the joiner
+// restarts when it sees the game start.  Each side plays its own seed.  Returns false if the session ended and we are
+// back at the title screen.
+bool mp_poll() {
+  if (!mp_mode || (ticks & POLL_MASK) != 0) return true;
 
+  mp_status(&_status);
+
+  if (_status.state == MP_STATE_CLOSED || _status.state == MP_STATE_ENDED || _status.state == MP_STATE_NONE) {
+    mp_leave_game();
+    nt2_stop();
+    display_banner(true, "MP: SESSION CLOSED\n(Press a key)");
+    return false;
+  }
+
+  if (!mp_started) {
+    if (mp_host && _status.state == MP_STATE_LOBBY && _status.playerCount == 2) {
       result = mp_start();
-
-      if (result != MP_OK) {
-        display_banner(true,"MP:COULD NOT START GAME\n%s\n(Press a key)",mp_resultName(result));
-        gamemode = GAMEMODE_TITLE;
-        mp_mode = false;
-        mp_shutdown();
-        return;
-      } else {
-        vdp_clearRows(13, 14);
-        vdp_setCursor2(10, 13);
-        start_new_game();
-        return;
+      // The server may already have started the game itself (e.g. the other player marked ready), which is fine.
+      if (result != MP_OK && result != MP_ERR_STARTED) {
+        mp_leave_game();
+        nt2_stop();
+        display_banner(true, "MP: COULD NOT START GAME\n%s\n(Press a key)", mp_resultName(result));
+        return false;
       }
+      mp_status(&_status); // pick up the new state right away
+    }
+    if (_status.state == MP_STATE_IN_GAME) {
+      mp_started = true;
+      if (mp_host) {
+        nt2_stop(); // silence the music while the banner is up; start_new_game() restarts it from the main theme
+        current_song = 0;
+        display_banner(false, "PLAYER 2 JOINED");
+      }
+      start_new_game(); // true multiplayer game begins: repaints the screen and resets the board
     }
   }
-  mp_shutdown();
-  display_banner(true, "MP: TIMEOUT WAITING\nFOR OPPONENT\n(Press a key)");
-  mp_mode = false;
+  return true;
 }
 
-
-void gamemode_hosting() {
-  if (!mp_isSupported()) {
-    display_banner(true, "MP: MODE NOT SUPPORTED\nUpdate your Internet Adapter\n(Press a key)");
-  } else {
-
-    centerText("*** PLEASE WAIT ***", 16);
-    vdp_waitVDPReadyInt();
-    vdp_refreshViewPort();
-
-    display_banner(false, "MP: STARTING GAME");
-    if (mp_init_multiplayer()) {
-        result = mp_create(2, MP_FLAG_NO_DISCORD, NULL, NULL, "TetrisMP", "Multiplayer Tetris", &mp_session_id, &mp_my_id);
-        if (result == MP_OK) {
-          display_banner(false, "Game ID: %04x,\nWaiting for player to join...", mp_session_id);
-          mp_mode = true;
-          wait_attempts = WAIT_ATTEMPTS;
-          gamemode = GAMEMODE_WAITING;
-        } else {
-          display_banner(true, "MP: COULD NOT CREATE NEW GAME\n%s\n(Press a Key)",mp_resultName(result));
-          mp_shutdown();
-        }
-    } else {
-      mp_mode = false;
-      display_banner(true, "MP: COULD INIT GAME\n%s\n(Press a key)", mp_resultName(result));  // returns to the title screen
-      mp_shutdown();
-    }
-  }
-}
-
-void gamemode_joining() {
-  if (!mp_isSupported()) {
-    display_banner(false, "MP: MODE NOT SUPPORTED\nUpdate your Internet Adapter");
-  } else {
-    if (mp_init_multiplayer()) {
-      wait_attempts = WAIT_ATTEMPTS;
-      gamemode = GAMEMODE_WAITING;
-      mp_mode = true;
-    } else {
-      display_banner(true, "MP: COULD NOT INIT\n%s\n(Press a key)", mp_resultName(result));
-      mp_mode = false;
-      paint_title_map();
-      mp_shutdown();
-    }
-  }
-}
 
 // Menu logic: the title menu animations, menu selection logic, player notifications and mode selection.
 void gamemode_title() {
@@ -694,7 +741,7 @@ void gamemode_title() {
     clear_menu_highlight();
     selected_menu += 1;
     menu_highlight();
-  } else if (left_pressed && selected_menu > MENU_HOST) {
+  } else if (left_pressed && selected_menu > MENU_ONEUP) {
     clear_menu_highlight();
     selected_menu -= 1;
     menu_highlight();
@@ -706,11 +753,8 @@ void gamemode_title() {
     case MENU_ONEUP:
       start_new_game();
       break;
-    case MENU_HOST:
-      gamemode_hosting();
-      break;
-    case MENU_JOIN:
-      gamemode_joining();
+    case MENU_TWOUP:
+      gamemode_2p();
       break;
     }
   }
@@ -721,6 +765,21 @@ void gamemode_title() {
 }
 
 void gamemode_playing() {
+  if (!mp_poll()) return;
+
+  // Joiner waiting for the host to start: nothing to play yet, only ESC to leave.
+  if (joiner_waiting()) {
+    get_keyboard_input();
+    if (esc_pressed) {
+      mp_leave_game();
+      nt2_stop();
+      gamemode = GAMEMODE_TITLE;
+      paint_title_map();
+      blinky_x = 0;
+    }
+    return;
+  }
+
   get_keyboard_input();
   get_joystick_input();
 
@@ -744,6 +803,7 @@ void gamemode_playing() {
     clear_lines();
     new_tet();  // force new tet - no ability to move tet after hard drop.
   } else if (esc_pressed) {
+    mp_leave_game();
     nt2_stop();
     gamemode = GAMEMODE_TITLE;
     paint_title_map();
@@ -787,20 +847,12 @@ void main() {
         animate_blinky();
         gamemode_title();
         break;
-      case GAMEMODE_HOSTING:
-        gamemode_hosting();
-        break;
-      case GAMEMODE_JOINING:
-        gamemode_joining();
-        break;
-      case GAMEMODE_WAITING:
-        gamemode_waiting();
-        break;
       case GAMEMODE_PLAYING:
-        nt2_tick();
+        if (!joiner_waiting()) nt2_tick();
         gamemode_playing();
         break;
       case GAMEMODE_GAMEOVER:
+        mp_leave_game();
         display_banner(true, "GAME OVER\nPRESS ANY KEY TO RETURN TO MAIN MENU");
         game_over = false;
         gamemode = GAMEMODE_TITLE;
@@ -812,7 +864,7 @@ void main() {
         break;
     }
 
-    if (!nt2_isPlaying()) {
+    if (!joiner_waiting() && !nt2_isPlaying()) {
       if (current_song < 2) current_song ++;
       else current_song = 0;
       nt2_init(songs[current_song]);
