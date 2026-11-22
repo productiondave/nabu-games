@@ -39,6 +39,19 @@ unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01}
 #define BLINKY_EYES_R 2
 #define BLINKY_EYES_L 2
 
+// Multiplayer packets: [type u8][arg u8] on the reliable channel, to the other player.
+#define PKT_ATTACK 0x01    // arg = garbage lines sent to the opponent (1-4)
+#define PKT_NEGATE 0x02    // arg = how many incoming garbage lines the sender cancelled
+#define PKT_GAME_OVER 0x03 // arg = 1 sender won (opponent lost), 0 sender lost (topped out)
+
+#define OUTCOME_NONE 0
+#define OUTCOME_WIN 1
+#define OUTCOME_LOSE 2
+
+#define MAX_PENDING 20       // most garbage lines that can be waiting against a player
+#define MAX_RAISE 8          // most garbage lines added by a single piece lock
+#define GARBAGE_GLYPH 0xD0   // gray block glyph for garbage rows (0xC0 is the well wall, don't reuse it)
+
 #define BANNER_SECONDS 2 // how long a timed banner stays up (60 frames per second)
 #define POLL_MASK 0x1F // poll the multiplayer status every 32 frames
 
@@ -70,6 +83,8 @@ uint8_t colors[32] = {
 // All the variables declared as globals to avoid too many stack ops
 
 
+// garbage lines sent for clearing 0-4 lines at once
+const uint8_t attack_lines[5] = { 0, 0, 1, 2, 4 };
 const uint16_t line_count_score[4] = { 100, 300, 500, 800 };
 const uint8_t speeds[21] = {53,49,45,41,37,33,28,22,17,11,10,9,8,7,6,6,5,5,4,4,3};
 static bool button_pressed = false;
@@ -112,6 +127,9 @@ static uint8_t test_x, test_y, test_r;
 static uint8_t tetpos_x, tetpos_y;
 static uint8_t ticks = 0;
 static bool mp_host = false;    // true if this machine created the session
+static uint8_t mp_pending = 0;    // garbage lines waiting to land on us (the attack meter)
+static uint8_t mp_holes[MAX_PENDING]; // hole column (0-9) of each waiting line; index 0 lands first
+static uint8_t mp_outcome = OUTCOME_NONE;
 static bool mp_started = false; // true once the 2 player game has begun
 static unsigned char * songs[3] = {(unsigned char*)tetris_main_theme, (unsigned char*)tetris_theme_b, (unsigned char*)tetris_theme_c};
 static unsigned char current_song  = 0;
@@ -147,6 +165,8 @@ void init() {
   vdp_loadPatternToId((uint8_t)(0x80 + J * 8), tetris_block);
   vdp_loadPatternToId((uint8_t)(0x80 + L * 8), tetris_block);
   vdp_loadPatternToId((uint8_t)(0x80 + S * 8), tetris_block);
+
+  vdp_loadPatternToId(GARBAGE_GLYPH, tetris_block);
 
   // Load the sprite patterns
   vdp_loadSpritePatternNameTable(12, sprite_patterns);
@@ -494,15 +514,82 @@ void drop_all(uint8_t row) {
   }
 }
 
-// TODO: Multiplayer Game Logic: Moves all the lines up by one cell to make room at the bottom for a "garbage" row.
-void raise_all() {
-  ;;
+// Multiplayer game logic: moves all the lines up by n cells to make room at the bottom for n "garbage" rows.  Each
+// garbage row is solid except for one random hole.  Anything pushed off the top ends the game.
+void raise_all(uint8_t n) {
+  uint8_t r, c, k, hole;
+  for (r = 2; r < 2 + n; ++r) {
+    for (c = 11; c < 21; ++c) {
+      if (_vdp_textBuffer[r*32 + c] != ' ') game_over = true;
+    }
+  }
+  for (r = 2; r + n < 24; ++r) {
+    memcpy(&_vdp_textBuffer[r*32 + 11], &_vdp_textBuffer[(r+n)*32 + 11], 10);
+  }
+  // the oldest waiting line (index 0) becomes the bottom row, matching the attack meter
+  for (k = 0; k < n; ++k) {
+    r = 23 - k;
+    hole = 11 + mp_holes[k];
+    for (c = 11; c < 21; ++c) {
+      _vdp_textBuffer[r*32 + c] = (c == hole) ? ' ' : GARBAGE_GLYPH;
+    }
+  }
+}
+
+// Multiplayer game logic: removes the n oldest waiting garbage lines from the queue.
+void pending_drop(uint8_t n) {
+  if (n > mp_pending) n = mp_pending;
+  mp_pending -= n;
+  memmove(mp_holes, mp_holes + n, mp_pending);
+}
+
+// Multiplayer game logic: draws the attack meter in columns 0-9, rows 2-23.  Each waiting garbage line is a row of
+// gray blocks with its hole, the oldest at the bottom.
+void draw_meter() {
+  uint8_t r, c, i;
+  for (r = 2; r < 24; ++r) {
+    i = 23 - r;
+    for (c = 0; c < 10; ++c) {
+      _vdp_textBuffer[r*32 + c] = (i < mp_pending && c != mp_holes[i]) ? GARBAGE_GLYPH : ' ';
+    }
+  }
+}
+
+// Multiplayer: sends a 2 byte packet to the other player.
+void mp_send_packet(uint8_t type, uint8_t arg) {
+  uint8_t pkt[2];
+  pkt[0] = type;
+  pkt[1] = arg;
+  mp_send(MP_TARGET_OTHERS, MP_CHANNEL_RELIABLE, 2, pkt);
+}
+
+// Multiplayer: handles the packets waiting from the other player.
+void mp_receive() {
+  uint8_t buf[4], from, channel, n = 0, k;
+  while (n++ < 4 && mp_recv(buf, sizeof(buf), &from, &channel) >= 2) {
+    switch (buf[0]) {
+    case PKT_ATTACK:
+      for (k = buf[1] > 4 ? 4 : buf[1]; k > 0 && mp_pending < MAX_PENDING; --k)
+        mp_holes[mp_pending++] = rand() % 10;
+      draw_meter();
+      break;
+    case PKT_NEGATE:
+      // The opponent cancelled some of the garbage we sent.  Nothing for us to change; their meter shows it.
+      break;
+    case PKT_GAME_OVER:
+      if (mp_outcome == OUTCOME_NONE) {
+        mp_outcome = buf[1] ? OUTCOME_LOSE : OUTCOME_WIN;
+        game_over = true;
+      }
+      break;
+    }
+  }
 }
 
 // Tetris game logic: Check if a line complete and clear it.  Count lines cleared and move the remaining pieces down by
 // that many lines.  Calculate score for number of cleared lines and update the level if another 10 lines has been
 // cleared.  Increase speed when level updates.
-void clear_lines() {
+uint8_t clear_lines() {
   uint8_t i = 23;
   uint8_t line_count = 0;  // number of lines cleared this turn.
   while (i > 2) {
@@ -536,6 +623,33 @@ void clear_lines() {
     }
     update_stats();
   }
+  return line_count;
+}
+
+void new_tet(void);
+
+// Called when the current piece has landed.  Clears lines, then in a 2 player game: a clear sends an attack (first
+// cancelling any garbage waiting against us), and a lock with no clear lets the waiting garbage land.
+void lock_piece() {
+  uint8_t lines = clear_lines();
+  if (mp_started) {
+    if (lines > 0) {
+      uint8_t atk = attack_lines[lines];
+      if (atk > 0 && mp_pending > 0) {
+        uint8_t cancel = (atk < mp_pending) ? atk : mp_pending;
+        pending_drop(cancel);
+        atk -= cancel;
+        mp_send_packet(PKT_NEGATE, cancel);
+      }
+      if (atk > 0) mp_send_packet(PKT_ATTACK, atk);
+    } else if (mp_pending > 0) {
+      uint8_t n = (mp_pending < MAX_RAISE) ? mp_pending : MAX_RAISE;
+      raise_all(n);
+      pending_drop(n);
+    }
+    draw_meter();
+  }
+  new_tet();
 }
 
 // Tetris game logic: Bag of 7 selection mechanism for finding the next tetris block.  Shapes are selected randomly,
@@ -604,6 +718,9 @@ void start_new_game() {
   speed_ctr = speed;
   bag_cp = 6;
   game_over = false;
+  mp_outcome = OUTCOME_NONE;
+  mp_pending = 0;
+  draw_meter();
   update_stats();
   next_tet = new_block();
   new_tet();
@@ -705,6 +822,12 @@ bool mp_poll() {
     return false;
   }
 
+  if (mp_started && _status.playerCount < 2 && mp_outcome == OUTCOME_NONE) {
+    mp_outcome = OUTCOME_WIN; // opponent left mid-game
+    game_over = true;
+    return true;
+  }
+
   if (!mp_started) {
     if (mp_host && _status.state == MP_STATE_LOBBY && _status.playerCount == 2) {
       result = mp_start();
@@ -780,6 +903,13 @@ void gamemode_playing() {
     return;
   }
 
+  if (mp_started) mp_receive();
+  if (game_over) { // opponent declared the game over
+    nt2_stop();
+    gamemode = GAMEMODE_GAMEOVER;
+    return;
+  }
+
   get_keyboard_input();
   get_joystick_input();
 
@@ -800,8 +930,7 @@ void gamemode_playing() {
     rotate_tet(1);
   } else if (space_pressed) {
     hard_drop_tet();
-    clear_lines();
-    new_tet();  // force new tet - no ability to move tet after hard drop.
+    lock_piece();  // force new tet - no ability to move tet after hard drop.
   } else if (esc_pressed) {
     mp_leave_game();
     nt2_stop();
@@ -815,10 +944,13 @@ void gamemode_playing() {
   test_y = tetpos_y;
   test_r = tet_r;
   if (!drop_tet()) {
-    clear_lines();
-    new_tet();
+    lock_piece();
   }
   if (game_over) {
+    if (mp_started && mp_outcome == OUTCOME_NONE) {
+      mp_outcome = OUTCOME_LOSE;
+      mp_send_packet(PKT_GAME_OVER, 0);
+    }
     nt2_stop();
     gamemode = GAMEMODE_GAMEOVER;
   }
@@ -852,8 +984,17 @@ void main() {
         gamemode_playing();
         break;
       case GAMEMODE_GAMEOVER:
-        mp_leave_game();
-        display_banner(true, "GAME OVER\nPRESS ANY KEY TO RETURN TO MAIN MENU");
+        {
+          uint8_t outcome = mp_outcome;
+          mp_leave_game();
+          if (outcome == OUTCOME_WIN)
+            display_banner(true, "YOU WIN!\nPRESS ANY KEY TO RETURN TO MAIN MENU");
+          else if (outcome == OUTCOME_LOSE)
+            display_banner(true, "YOU LOSE\nPRESS ANY KEY TO RETURN TO MAIN MENU");
+          else
+            display_banner(true, "GAME OVER\nPRESS ANY KEY TO RETURN TO MAIN MENU");
+        }
+        mp_outcome = OUTCOME_NONE;
         game_over = false;
         gamemode = GAMEMODE_TITLE;
         break;
