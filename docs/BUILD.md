@@ -54,7 +54,7 @@ LIBNABU = /path/to/libnabu
 | snake | yes | yes |
 | tetris | yes | yes |
 | invaders | yes | yes |
-| tetris2p | yes (needs multiplayer, a RetroNET feature) | no |
+| tetrismp | yes (needs multiplayer, a RetroNET feature) | no |
 | imagui | yes | no |
 
 ## Building

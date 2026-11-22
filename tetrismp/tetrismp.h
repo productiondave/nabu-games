@@ -1,5 +1,5 @@
-#ifndef _TETRIS2P_H
-#define _TETRIS2P_H
+#ifndef _TETRISMP_H
+#define _TETRISMP_H
 #include <stdint.h>
 
 extern uint8_t sprite_patterns[160];
@@ -33,6 +33,6 @@ extern signed char wall_kicks[7][8][4][2];/* These coordinates represent the loc
  */
 extern signed char piece_shapes[7][4][4][2];
 
-#include "tetris2p_data.c"
+#include "tetrismp_data.c"
 
-#endif //_TETRIS2P_H
+#endif //_TETRISMP_H

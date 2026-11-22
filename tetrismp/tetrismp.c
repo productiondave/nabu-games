@@ -4,8 +4,8 @@
 #include "RetroNET-Multiplayer.h"
 
 #include "nabu-games.h"
-#include "tetris2p.h"
-#include "tetris2p_patterns.h"
+#include "tetrismp.h"
+#include "tetrismp_patterns.h"
 #include "tetris_main_theme.h"
 #include "tetris_theme_b.h"
 #include "tetris_theme_c.h"
@@ -31,7 +31,7 @@ unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01}
 #define MENU_TWOUP 1
 #define MENU_QUIT 2
 
-#define MP_SESSION_NAME "TetrisMP" // only one session ever exists: first player hosts, next joins
+#define MP_SESSION_NAME "TetrisMP" // TODO: This forces there to be only one active game globally on cloud.nabu.ca
 
 #define BLINKY_Y 183
 #define BLINKY 3
@@ -39,21 +39,23 @@ unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01}
 #define BLINKY_EYES_R 2
 #define BLINKY_EYES_L 2
 
-// Multiplayer packets: [type u8][arg u8] on the reliable channel, to the other player.
-#define PKT_ATTACK 0x01    // arg = garbage lines sent to the opponent (1-4)
-#define PKT_NEGATE 0x02    // arg = how many incoming garbage lines the sender cancelled
-#define PKT_GAME_OVER 0x03 // arg = 1 sender won (opponent lost), 0 sender lost (topped out)
+// Multiplayer packets: a single signed byte on the reliable channel, to the other player.
+//   value > 0  garbage lines sent to the opponent (1-4)
+//   value < 0  game event
+#define EVT_LOSE ((int8_t)-1) // sender topped out (receiver wins)
+#define EVT_WIN ((int8_t)-2)  // sender won (receiver loses)
 
 #define OUTCOME_NONE 0
 #define OUTCOME_WIN 1
 #define OUTCOME_LOSE 2
 
 #define MAX_PENDING 20       // most garbage lines that can be waiting against a player
-#define MAX_RAISE 8          // most garbage lines added by a single piece lock
-#define GARBAGE_GLYPH 0xD0   // gray block glyph for garbage rows (0xC0 is the well wall, don't reuse it)
+#define MAX_RAISE 4          // most garbage lines added by a single piece lock
+#define GARBAGE_GLYPH 0xD0
 
-#define BANNER_SECONDS 2 // how long a timed banner stays up (60 frames per second)
-#define POLL_MASK 0x1F // poll the multiplayer status every 32 frames
+#define BANNER_SECONDS 2
+#define POLL_MASK 0x0F // poll the multiplayer status every 16 frames (~267ms); each adapter call blocks the frame.
+                       // Packets are only fetched when the status reports rxWaiting > 0.
 
 #define BK ((uint8_t)((uint16_t)VDP_BLACK << 4) | 1)
 #define MG ((uint8_t)((uint16_t)VDP_MED_GREEN << 4) | 1)
@@ -82,8 +84,6 @@ uint8_t colors[32] = {
 
 // All the variables declared as globals to avoid too many stack ops
 
-
-// garbage lines sent for clearing 0-4 lines at once
 const uint8_t attack_lines[5] = { 0, 0, 1, 2, 4 };
 const uint16_t line_count_score[4] = { 100, 300, 500, 800 };
 const uint8_t speeds[21] = {53,49,45,41,37,33,28,22,17,11,10,9,8,7,6,6,5,5,4,4,3};
@@ -107,7 +107,6 @@ static uint8_t blinky_x = 0;
 static uint8_t current_tet, next_tet;
 static uint8_t eyedir = 0;
 static uint8_t gamemode = 0;
-static uint8_t hourglass_frame = 12; // NOTE: CHECK THIS
 static uint8_t inkey = 0;
 static uint8_t left_pressed = false;
 static uint8_t menu_lengths[3] = {3, 3, 4};
@@ -555,33 +554,30 @@ void draw_meter() {
   }
 }
 
-// Multiplayer: sends a 2 byte packet to the other player.
-void mp_send_packet(uint8_t type, uint8_t arg) {
-  uint8_t pkt[2];
-  pkt[0] = type;
-  pkt[1] = arg;
-  mp_send(MP_TARGET_OTHERS, MP_CHANNEL_RELIABLE, 2, pkt);
+// Multiplayer: sends a single byte packet to the other player (lines > 0, or an EVT_* event < 0).
+void mp_send_packet(int8_t value) {
+  uint8_t pkt = (uint8_t)value; // the library takes unsigned bytes
+  mp_send(MP_TARGET_OTHERS, MP_CHANNEL_RELIABLE, 1, &pkt);
 }
 
 // Multiplayer: handles the packets waiting from the other player.
 void mp_receive() {
   uint8_t buf[4], from, channel, n = 0, k;
-  while (n++ < 4 && mp_recv(buf, sizeof(buf), &from, &channel) >= 2) {
-    switch (buf[0]) {
-    case PKT_ATTACK:
-      for (k = buf[1] > 4 ? 4 : buf[1]; k > 0 && mp_pending < MAX_PENDING; --k)
+  int8_t v;
+  while (n++ < 4 && mp_recv(buf, sizeof(buf), &from, &channel) >= 1) {
+    v = (int8_t)buf[0];
+    if (v > 0) {
+      for (k = v > 4 ? 4 : v; k > 0 && mp_pending < MAX_PENDING; --k)
         mp_holes[mp_pending++] = rand() % 10;
       draw_meter();
-      break;
-    case PKT_NEGATE:
-      // The opponent cancelled some of the garbage we sent.  Nothing for us to change; their meter shows it.
-      break;
-    case PKT_GAME_OVER:
-      if (mp_outcome == OUTCOME_NONE) {
-        mp_outcome = buf[1] ? OUTCOME_LOSE : OUTCOME_WIN;
+    } else if (mp_outcome == OUTCOME_NONE) {
+      if (v == EVT_LOSE) {
+        mp_outcome = OUTCOME_WIN;
+        game_over = true;
+      } else if (v == EVT_WIN) {
+        mp_outcome = OUTCOME_LOSE;
         game_over = true;
       }
-      break;
     }
   }
 }
@@ -628,20 +624,20 @@ uint8_t clear_lines() {
 
 void new_tet(void);
 
-// Called when the current piece has landed.  Clears lines, then in a 2 player game: a clear sends an attack (first
-// cancelling any garbage waiting against us), and a lock with no clear lets the waiting garbage land.
+// Called when the current piece has landed.  Clears lines, then in a 2 player game: a clear of N lines cancels up to N
+// garbage lines waiting against us and sends any attack left over, and a lock with no clear lets the waiting garbage land.
 void lock_piece() {
   uint8_t lines = clear_lines();
   if (mp_started) {
     if (lines > 0) {
       uint8_t atk = attack_lines[lines];
-      if (atk > 0 && mp_pending > 0) {
-        uint8_t cancel = (atk < mp_pending) ? atk : mp_pending;
+      if (mp_pending > 0) {
+        // A clear of N lines removes N waiting garbage lines; any attack strength left over is sent.
+        uint8_t cancel = (lines < mp_pending) ? lines : mp_pending;
         pending_drop(cancel);
-        atk -= cancel;
-        mp_send_packet(PKT_NEGATE, cancel);
+        atk = (atk > cancel) ? atk - cancel : 0;
       }
-      if (atk > 0) mp_send_packet(PKT_ATTACK, atk);
+      if (atk > 0) mp_send_packet((int8_t)atk);
     } else if (mp_pending > 0) {
       uint8_t n = (mp_pending < MAX_RAISE) ? mp_pending : MAX_RAISE;
       raise_all(n);
@@ -816,6 +812,14 @@ bool mp_poll() {
   mp_status(&_status);
 
   if (_status.state == MP_STATE_CLOSED || _status.state == MP_STATE_ENDED || _status.state == MP_STATE_NONE) {
+    // A loser sends GAME_OVER and then leaves, which closes the session.  If that happens mid-game we are the winner,
+    // not the victim of a dropped connection.
+    if (mp_started && mp_outcome == OUTCOME_NONE) {
+      mp_receive(); // pick up a GAME_OVER (and attacks) that may still be queued
+      if (mp_outcome == OUTCOME_NONE) mp_outcome = OUTCOME_WIN;
+      game_over = true;
+      return true;
+    }
     mp_leave_game();
     nt2_stop();
     display_banner(true, "MP: SESSION CLOSED\n(Press a key)");
@@ -903,7 +907,7 @@ void gamemode_playing() {
     return;
   }
 
-  if (mp_started) mp_receive();
+  if (mp_started && (ticks & POLL_MASK) == 0 && _status.rxWaiting > 0) mp_receive(); // _status was refreshed by mp_poll() this frame
   if (game_over) { // opponent declared the game over
     nt2_stop();
     gamemode = GAMEMODE_GAMEOVER;
@@ -949,7 +953,7 @@ void gamemode_playing() {
   if (game_over) {
     if (mp_started && mp_outcome == OUTCOME_NONE) {
       mp_outcome = OUTCOME_LOSE;
-      mp_send_packet(PKT_GAME_OVER, 0);
+      mp_send_packet(EVT_LOSE);
     }
     nt2_stop();
     gamemode = GAMEMODE_GAMEOVER;

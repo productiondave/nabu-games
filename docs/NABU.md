@@ -11,7 +11,7 @@ These games are built to run on the Nabu Personal Computer.  Generally, the late
 
 ## Manually loading the games into Cloud CP/M
 
-If you decide to compile the games yourself (see [BUILD.md](./BUILD.md); libnabu must be built first), the NABU build compiles each game twice: once as a native NABU program (`000001.nabu`) and once as a CP/M program (`.com`), using libnabu's `nabu_hb` and `nabu_cpm` libraries.  The games built for the NABU are `snake`, `tetris`, `tetris2p`, `invaders` and `imagui`.
+If you decide to compile the games yourself (see [BUILD.md](./BUILD.md); libnabu must be built first), the NABU build compiles each game twice: once as a native NABU program (`000001.nabu`) and once as a CP/M program (`.com`), using libnabu's `nabu_hb` and `nabu_cpm` libraries.  The games built for the NABU are `snake`, `tetris`, `tetrismp`, `invaders` and `imagui`.
 
 The Makefile in `build/nabu` then copies every `.com` file, with its name upper-cased, into the Internet Adapter Store folder.  You will need to configure the path to your Store folder by creating a `Make.local` file in the root of this project.
 

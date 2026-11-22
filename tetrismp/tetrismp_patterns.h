@@ -1,5 +1,5 @@
-#ifndef _TETRIS2P_PATTERNS_H
-#define _TETRIS2P_PATTERNS_H
+#ifndef _TETRISMP_PATTERNS_H
+#define _TETRISMP_PATTERNS_H
 #include <stdint.h>
 
 /* Merged pattern table: FAT (0x00-0x7F), char_highlight overlaid at 0x00,
@@ -204,4 +204,4 @@ uint8_t tetris_patterns[0x628] = {
 0x1F,0x04,0x00,0x1B,0x1B,0x00,0x04,0x1F  /* char_borders 12 */
 };
 
-#endif //_TETRIS2P_PATTERNS_H
+#endif //_TETRISMP_PATTERNS_H
