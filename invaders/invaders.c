@@ -571,7 +571,7 @@ bool menu(void) {
         centerText("BTN TO PLAY NEXT LEVEL",9);
     }
 
-    centerText("INVADERS - V4.1",4);
+    centerText("INVADERS - V5.0",4);
     centerText("BY PRODUCTIONDAVE",5);
 
     centerText("SCORE:     ",13);

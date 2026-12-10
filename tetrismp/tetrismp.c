@@ -39,6 +39,8 @@ unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01}
 #define MP_SESSION_NAME "TetrisMP" // TODO: This forces there to be only one active game globally on cloud.nabu.ca
 #endif
 
+#define GAME_VERSION "V5.0"
+
 #define BLINKY_Y 183
 #define BLINKY 3
 #define BLINKY_EYES_BLACK 1
@@ -200,6 +202,7 @@ void init() {
 // Paint the title map and initialise the blinky runner
 void paint_title_map() {
   memcpy(_vdp_textBuffer, title_map, 768);
+  printAtLocationBuf(0, 23, GAME_VERSION " by productiondave");
   vdp_spriteInit(BLINKY, 1, 0, BLINKY_Y, 6);            // blinky
   vdp_spriteInit(BLINKY_EYES_R, 2, 0, BLINKY_Y, 15);    // eyes-right
   vdp_spriteInit(BLINKY_EYES_BLACK, 4, 0, BLINKY_Y, 1); // eyes-right
