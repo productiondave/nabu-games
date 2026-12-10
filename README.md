@@ -4,6 +4,7 @@
 
 * Snake
 * Tetris
+* Tetris Multiplayer (multiplayer is NABU only)
 * Invaders
 
 ## Snake
@@ -29,6 +30,27 @@ x rotate clockwise
 SPACE drop
 
 Or use the Joystick
+
+Note: Fast drop only.  Once you drop, you can't change the location or rotation
+of the piece.
+
+## Tetris Multiplayer (multiplayer is NABU only)
+
+An upgrade to the existing version with correct Tetris Guideline SRS system and
+multiplayer support for the NABU.
+
+Controls:
+
+z rotate counter clockwise
+x rotate clockwise
+, move left
+. move right
+SPACE drop
+
+Or use the Joystick
+
+Note: Fast drop only.  Once you drop, you can't change the location or rotation
+of the piece.
 
 ## Invaders
 

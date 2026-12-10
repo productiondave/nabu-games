@@ -1,7 +1,9 @@
 #define DISABLE_CURSOR
 #include "NABU-LIB.h"
 #include "NabuTrackerV2.h"
+#ifndef TARGET_RETRO
 #include "RetroNET-Multiplayer.h"
+#endif
 
 #include "nabu-games.h"
 #include "tetrismp.h"
@@ -19,7 +21,9 @@
 // The character pattern for a tetris block
 unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01};
 
+#ifndef TARGET_RETRO
 #define TETRISMP_GAME_ID 26
+#endif
 
 #define GAMEMODE_TITLE 0
 #define GAMEMODE_PLAYING 1
@@ -31,7 +35,9 @@ unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01}
 #define MENU_TWOUP 1
 #define MENU_QUIT 2
 
+#ifndef TARGET_RETRO
 #define MP_SESSION_NAME "TetrisMP" // TODO: This forces there to be only one active game globally on cloud.nabu.ca
+#endif
 
 #define BLINKY_Y 183
 #define BLINKY 3
@@ -39,6 +45,7 @@ unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01}
 #define BLINKY_EYES_R 2
 #define BLINKY_EYES_L 2
 
+#ifndef TARGET_RETRO
 // Multiplayer packets: a single signed byte on the reliable channel, to the other player.
 //   value > 0  garbage lines sent to the opponent (1-4)
 //   value < 0  game event
@@ -52,10 +59,13 @@ unsigned char tetris_block[8] = {0xFE, 0x9E, 0xBE, 0xFE, 0xFE, 0xFE, 0xFE, 0x01}
 #define MAX_PENDING 20       // most garbage lines that can be waiting against a player
 #define MAX_RAISE 4          // most garbage lines added by a single piece lock
 #define GARBAGE_GLYPH 0xD0
+#endif
 
 #define BANNER_SECONDS 2
+#ifndef TARGET_RETRO
 #define POLL_MASK 0x0F // poll the multiplayer status every 16 frames (~267ms); each adapter call blocks the frame.
                        // Packets are only fetched when the status reports rxWaiting > 0.
+#endif
 
 #define BK ((uint8_t)((uint16_t)VDP_BLACK << 4) | 1)
 #define MG ((uint8_t)((uint16_t)VDP_MED_GREEN << 4) | 1)
@@ -84,7 +94,9 @@ uint8_t colors[32] = {
 
 // All the variables declared as globals to avoid too many stack ops
 
+#ifndef TARGET_RETRO
 const uint8_t attack_lines[5] = { 0, 0, 1, 2, 4 };
+#endif
 const uint16_t line_count_score[4] = { 100, 300, 500, 800 };
 const uint8_t speeds[21] = {53,49,45,41,37,33,28,22,17,11,10,9,8,7,6,6,5,5,4,4,3};
 static bool button_pressed = false;
@@ -92,14 +104,18 @@ static bool button_state = false;
 static bool down_state = false;
 static bool esc_pressed = false;
 static bool game_over = false;
+#ifndef TARGET_RETRO
 static bool mp_mode = false;
+#endif
 static bool running = true;
 static bool space_pressed = false;
 static char score_buf[8];
 static int8_t bag_cp = 6;
 static int8_t tet_r;
 static size_t seed = 0;
+#ifndef TARGET_RETRO
 static uint16_t mp_session_id;
+#endif
 static uint16_t score = 0;
 static uint8_t bag[7] = {0,1,2,3,4,5,6};
 static uint16_t banner_timeout = 0;
@@ -111,8 +127,10 @@ static uint8_t inkey = 0;
 static uint8_t left_pressed = false;
 static uint8_t menu_lengths[3] = {3, 3, 4};
 static uint8_t menu_locations[3] = {7, 14, 21};
+#ifndef TARGET_RETRO
 static uint8_t mp_in_packet = 0;
 static uint8_t mp_my_id;
+#endif
 static uint8_t plyr_level = 1;
 static uint16_t plyr_lines_cleared = 0;
 static uint8_t right_pressed = false;
@@ -121,19 +139,24 @@ static uint8_t rotate_cw_pressed = false;
 static uint8_t selected_menu = MENU_ONEUP;
 static uint8_t speed = 53;
 static uint8_t speed_ctr = 53;
+#ifndef TARGET_RETRO
 static uint8_t result = MP_OK;
+#endif
 static uint8_t test_x, test_y, test_r;
 static uint8_t tetpos_x, tetpos_y;
 static uint8_t ticks = 0;
+#ifndef TARGET_RETRO
 static bool mp_host = false;    // true if this machine created the session
 static uint8_t mp_pending = 0;    // garbage lines waiting to land on us (the attack meter)
 static uint8_t mp_holes[MAX_PENDING]; // hole column (0-9) of each waiting line; index 0 lands first
 static uint8_t mp_outcome = OUTCOME_NONE;
 static bool mp_started = false; // true once the 2 player game has begun
+#endif
 static unsigned char * songs[3] = {(unsigned char*)tetris_main_theme, (unsigned char*)tetris_theme_b, (unsigned char*)tetris_theme_c};
 static unsigned char current_song  = 0;
 
 
+#ifndef TARGET_RETRO
 // Filled by mp_status(). The fields this program uses:
 //   state        MP_STATE_LOBBY, MP_STATE_IN_GAME, or MP_STATE_ENDED /
 //                MP_STATE_CLOSED / MP_STATE_NONE once the session is gone
@@ -144,7 +167,7 @@ static unsigned char current_song  = 0;
 //   rxWaiting    packets queued in the adapter for mp_recv() (capped at 255)
 // Others: myId, rosterRev, dataRev, chatWaiting, endReason.
 MpStatus      _status;
-
+#endif
 
 // initialise the nabu library and display in G1 Graphics mode.
 void init() {
@@ -165,7 +188,9 @@ void init() {
   vdp_loadPatternToId((uint8_t)(0x80 + L * 8), tetris_block);
   vdp_loadPatternToId((uint8_t)(0x80 + S * 8), tetris_block);
 
+#ifndef TARGET_RETRO
   vdp_loadPatternToId(GARBAGE_GLYPH, tetris_block);
+#endif
 
   // Load the sprite patterns
   vdp_loadSpritePatternNameTable(12, sprite_patterns);
@@ -362,13 +387,14 @@ void get_joystick_input() {
 
 
 
+#ifndef TARGET_RETRO
 // TODO: Multiplayer code
 bool mp_init_multiplayer() {
   if (!mp_isSupported()) return false;
   result = mp_init(TETRISMP_GAME_ID);
   return result == MP_OK;
 }
-
+#endif
 
 // Tetris game logic: Test if the given shape with it's base coordinates and orientation will fit on the playfield.
 // Returns true if it will, false if not.
@@ -513,6 +539,7 @@ void drop_all(uint8_t row) {
   }
 }
 
+#ifndef TARGET_RETRO
 // Multiplayer game logic: moves all the lines up by n cells to make room at the bottom for n "garbage" rows.  Each
 // garbage row is solid except for one random hole.  Anything pushed off the top ends the game.
 void raise_all(uint8_t n) {
@@ -581,6 +608,7 @@ void mp_receive() {
     }
   }
 }
+#endif
 
 // Tetris game logic: Check if a line complete and clear it.  Count lines cleared and move the remaining pieces down by
 // that many lines.  Calculate score for number of cleared lines and update the level if another 10 lines has been
@@ -627,6 +655,9 @@ void new_tet(void);
 // Called when the current piece has landed.  Clears lines, then in a 2 player game: a clear of N lines cancels up to N
 // garbage lines waiting against us and sends any attack left over, and a lock with no clear lets the waiting garbage land.
 void lock_piece() {
+#ifdef TARGET_RETRO
+  clear_lines();
+#else
   uint8_t lines = clear_lines();
   if (mp_started) {
     if (lines > 0) {
@@ -645,6 +676,7 @@ void lock_piece() {
     }
     draw_meter();
   }
+#endif
   new_tet();
 }
 
@@ -686,9 +718,12 @@ static void meter_label_line(uint8_t row, char *text) {
 
 // Sets the label above the attack meter to match the current game type.
 void update_meter_label() {
+#ifndef TARGET_RETRO
   if (!mp_mode) {
+#endif
     meter_label_line(0, "SINGLE");
     meter_label_line(1, "PLAYER");
+#ifndef TARGET_RETRO
   } else if (mp_host && !mp_started) {
     meter_label_line(0, "WAITING");
     meter_label_line(1, "PLAYER TWO");
@@ -696,6 +731,7 @@ void update_meter_label() {
     meter_label_line(0, "ATTACK");
     meter_label_line(1, "METER");
   }
+#endif
 }
 
 void start_new_game() {
@@ -714,9 +750,11 @@ void start_new_game() {
   speed_ctr = speed;
   bag_cp = 6;
   game_over = false;
+#ifndef TARGET_RETRO
   mp_outcome = OUTCOME_NONE;
   mp_pending = 0;
   draw_meter();
+#endif
   update_stats();
   next_tet = new_block();
   new_tet();
@@ -724,6 +762,7 @@ void start_new_game() {
   nt2_init(tetris_main_theme); // Always start on main theme.
 }
 
+#ifndef TARGET_RETRO
 // True while a joining player waits for the host to start the game.  The music stays off during this time.
 static bool joiner_waiting() {
   return mp_mode && !mp_host && !mp_started;
@@ -856,7 +895,7 @@ bool mp_poll() {
   }
   return true;
 }
-
+#endif
 
 // Menu logic: the title menu animations, menu selection logic, player notifications and mode selection.
 void gamemode_title() {
@@ -881,7 +920,11 @@ void gamemode_title() {
       start_new_game();
       break;
     case MENU_TWOUP:
+#ifdef TARGET_RETRO
+      display_banner(true, "MULTIPLAYER NOT SUPPORTED\n(Press a key)");
+#else
       gamemode_2p();
+#endif
       break;
     }
   }
@@ -892,6 +935,7 @@ void gamemode_title() {
 }
 
 void gamemode_playing() {
+#ifndef TARGET_RETRO
   if (!mp_poll()) return;
 
   // Joiner waiting for the host to start: nothing to play yet, only ESC to leave.
@@ -913,6 +957,7 @@ void gamemode_playing() {
     gamemode = GAMEMODE_GAMEOVER;
     return;
   }
+#endif
 
   get_keyboard_input();
   get_joystick_input();
@@ -936,7 +981,9 @@ void gamemode_playing() {
     hard_drop_tet();
     lock_piece();  // force new tet - no ability to move tet after hard drop.
   } else if (esc_pressed) {
+#ifndef TARGET_RETRO
     mp_leave_game();
+#endif
     nt2_stop();
     gamemode = GAMEMODE_TITLE;
     paint_title_map();
@@ -951,10 +998,12 @@ void gamemode_playing() {
     lock_piece();
   }
   if (game_over) {
+#ifndef TARGET_RETRO
     if (mp_started && mp_outcome == OUTCOME_NONE) {
       mp_outcome = OUTCOME_LOSE;
       mp_send_packet(EVT_LOSE);
     }
+#endif
     nt2_stop();
     gamemode = GAMEMODE_GAMEOVER;
   }
@@ -984,10 +1033,16 @@ void main() {
         gamemode_title();
         break;
       case GAMEMODE_PLAYING:
-        if (!joiner_waiting()) nt2_tick();
+#ifndef TARGET_RETRO
+        if (!joiner_waiting())
+#endif
+          nt2_tick();
         gamemode_playing();
         break;
       case GAMEMODE_GAMEOVER:
+#ifdef TARGET_RETRO
+        display_banner(true, "GAME OVER\nPRESS ANY KEY TO RETURN TO MAIN MENU");
+#else
         {
           uint8_t outcome = mp_outcome;
           mp_leave_game();
@@ -999,17 +1054,24 @@ void main() {
             display_banner(true, "GAME OVER\nPRESS ANY KEY TO RETURN TO MAIN MENU");
         }
         mp_outcome = OUTCOME_NONE;
+#endif
         game_over = false;
         gamemode = GAMEMODE_TITLE;
         break;
       case GAMEMODE_QUIT:
         running = false;
+#ifndef TARGET_RETRO
         mp_shutdown();
+#endif
       default:
         break;
     }
 
+#ifdef TARGET_RETRO
+    if (!nt2_isPlaying()) {
+#else
     if (!joiner_waiting() && !nt2_isPlaying()) {
+#endif
       if (current_song < 2) current_song ++;
       else current_song = 0;
       nt2_init(songs[current_song]);

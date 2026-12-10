@@ -6,7 +6,7 @@
 * The TMS9118A video daughter board, **revision 2**.  The games wait for the video frame by polling the VDP interrupt line, which the rev 2 board exposes on joystick port 0 (bit 1).  On a rev 1 board that wait never returns.
 * A joystick on port 0 or 1 (I/O ports 0xA8 / 0xA9), or a serial terminal for keyboard input.  There is no sound: the Retro has no sound chip, so sound calls do nothing.
 
-Only `snake`, `tetris` and `invaders` are built for the Z80-Retro.
+Only `snake`, `tetris`, `invaders` and `tetrismp` are built for the Z80-Retro.  `tetrismp` is single player only: selecting 2UP shows "MULTIPLAYER NOT SUPPORTED".
 
 ## How it is built
 
@@ -20,7 +20,7 @@ The games are compiled against the `retro` target of [libnabu](https://github.co
 
 See [BUILD.md](./BUILD.md) to configure your build environment, and `libnabu/retro/DELTA.md` for the full list.
 
-When you run `make world`, binaries for both the Nabu and the Z80-Retro will be made.  You will find the Retro ones in the `build/retro` directory: `snake/SNAKE.COM`, `tetris/TETRIS.COM`, `invaders/INVADERS.COM` and the `drive.img` disk image containing them.
+When you run `make world`, binaries for both the Nabu and the Z80-Retro will be made.  You will find the Retro ones in the `build/retro` directory: `snake/SNAKE.COM`, `tetris/TETRIS.COM`, `invaders/INVADERS.COM`, `tetrismp/TETRISMP.COM` and the `drive.img` disk image containing them.
 
 If the games show garbled patterns or text on your board, the VRAM write spacing is the first thing to adjust.  It is set by `vram_pad` in libnabu's `manifest.yaml` (see `libnabu/AGENT.md`, "Z80-Retro target"); rebuild libnabu and then the games after changing it.
 
