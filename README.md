@@ -5,6 +5,7 @@
 * Snake
 * Tetris
 * Tetris Multiplayer (multiplayer is NABU only)
+* Chess (online play is NABU only)
 * Invaders
 
 ## Snake
@@ -51,6 +52,32 @@ Or use the Joystick
 
 Note: Fast drop only.  Once you drop, you can't change the location or rotation
 of the piece.
+
+## Chess (online play is NABU only)
+
+Chess against the computer (three levels, play white, black or random), against a
+friend on the same keyboard, or online against another NABU through RetroNET
+(NABU only; needs a recent Internet Adapter).  The computer opponent works on the
+Z80-Retro too.
+
+Online, one player hosts a game and picks a time control (untimed, 5 min, 10 min
+or 15 min + 10 sec per move); the other browses the list of games and joins.
+Colours are chosen at random.  You can resign or offer a draw.
+
+Controls:
+
+W A S D move the cursor
+SPACE pick up / put down a piece
+F flip the board
+R resign (online), X offer a draw (online)
+ESC resign (against the computer or online, with a Y/N question), or back to the menu
+
+Or use the Joystick (any of the four ports): move the cursor, the button picks up and
+puts down a piece.  When promoting, UP is queen, RIGHT rook, DOWN bishop and LEFT knight.
+At a Y/N question the button is yes and LEFT is no.
+
+Chess opens with a demo (also on the menu, and after 20 idle seconds on the title screen), with the computer playing
+itself.  Press any key to leave it.  Moves and the cursor make short sounds.
 
 ## Invaders
 

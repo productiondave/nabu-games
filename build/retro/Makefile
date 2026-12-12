@@ -5,13 +5,15 @@ SUBDIRS=\
 	tetris \
 	snake \
 	invaders \
-	tetrismp
+	tetrismp \
+	chess
 
 RELEASEDIRS=\
 	tetris \
 	snake \
 	invaders \
-	tetrismp
+	tetrismp \
+	chess
 
 .PHONY: drive.img g.img zip_file g_burn all
 
@@ -58,8 +60,8 @@ clean::
 
 release: $(ALL_DIRS)
 	@if [ -e $(GIT_TAG) ]; then echo "\n\n** ERROR: you have not tagged this commit!\n\n"; exit 1; fi
-	tar -c -z -v -f  nabu-games-z80retro-$(GIT_TAG).tgz snake/SNAKE.COM tetris/TETRIS.COM invaders/INVADERS.COM tetrismp/TETRISMP.COM
-	zip  -r -v  nabu-games-z80retro-$(GIT_TAG).zip snake/SNAKE.COM tetris/TETRIS.COM invaders/INVADERS.COM tetrismp/TETRISMP.COM
+	tar -c -z -v -f  nabu-games-z80retro-$(GIT_TAG).tgz snake/SNAKE.COM tetris/TETRIS.COM invaders/INVADERS.COM tetrismp/TETRISMP.COM chess/CHESS.COM
+	zip  -r -v  nabu-games-z80retro-$(GIT_TAG).zip snake/SNAKE.COM tetris/TETRIS.COM invaders/INVADERS.COM tetrismp/TETRISMP.COM chess/CHESS.COM
 
 
 # Download the latest release of binaries images from GitHub

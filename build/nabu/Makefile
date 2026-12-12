@@ -5,6 +5,7 @@ TOP=../..
 SUBDIRS=\
 	tetris \
 	tetrismp \
+	chess \
 	snake \
 	invaders \
 	imagui

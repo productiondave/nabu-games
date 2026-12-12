@@ -55,6 +55,7 @@ LIBNABU = /path/to/libnabu
 | tetris | yes | yes |
 | invaders | yes | yes |
 | tetrismp | yes | yes (single player only, multiplayer needs RetroNET) |
+| chess | yes | yes (against the computer only, online play needs RetroNET) |
 | imagui | yes | no |
 
 ## Building
