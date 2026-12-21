@@ -181,10 +181,65 @@ static uint8_t read_dir(void) {
   return 0;
 }
 
-#define FIRE() (JOY_ANY() & Joy_Button)
+// Keyboard events (WASD = direction, SPACE = fire, ESC).  Keys are one-shot
+// events, latched by poll_keys() and consumed by whoever handles them.
+static uint8_t kdir;  // pending Joy_* direction from W/A/S/D, or 0
+static uint8_t kfire; // pending SPACE press
+static uint8_t kesc;  // pending ESC press
+
+static void poll_keys(void) {
+  switch (getKey()) {
+  case 'a':
+  case 'A':
+    kdir = Joy_Left;
+    break;
+  case 'd':
+  case 'D':
+    kdir = Joy_Right;
+    break;
+  case 'w':
+  case 'W':
+    kdir = Joy_Up;
+    break;
+  case 's':
+  case 'S':
+    kdir = Joy_Down;
+    break;
+  case ' ':
+    kfire = 1;
+    break;
+  case KEY_ESC:
+    kesc = 1;
+    break;
+  }
+}
+
+static void clear_keys(void) { kdir = kfire = kesc = 0; }
+
+// Direction for cursor/arrow movement.  A keyboard press moves immediately
+// (frame is set so the caller's throttle passes); a joystick is throttled.
+static uint8_t read_move(uint8_t *frame) {
+  uint8_t d = kdir;
+  if (d) {
+    kdir = 0;
+    *frame = 3; // caller does ++frame >= 4
+    return d;
+  }
+  return read_dir();
+}
+
+static uint8_t fire_pressed(void) {
+  if (kfire) {
+    kfire = 0;
+    return 1;
+  }
+  return JOY_ANY() & Joy_Button;
+}
+#define FIRE() fire_pressed()
 
 static void wait_release(void) {
-  while (FIRE()) {
+  kfire = 0;
+  while (JOY_ANY() & Joy_Button) {
     vdp_waitVDPReadyInt();
     nt2_tick();
   }
@@ -273,20 +328,26 @@ static uint8_t confirm_exit(void) {
   printAtLocationBuf(22, 16, "     ");
   printAtLocationBuf(22, 17, "    ");
   flush();
+  clear_keys();
   return k == 'y' || k == 'Y';
 }
 
 static unsigned char get_player_move(void) {
   uint8_t frame = 0, dir;
+  clear_keys();
   draw_cursor();
   for (;;) {
     delay(2);
-    if (getKey() == KEY_ESC && confirm_exit()) {
+    poll_keys();
+    if (kesc) {
+      kesc = 0;
+      if (!confirm_exit())
+        continue;
       aborted = 1;
       vdp_disableSprite(SPR_CURSOR);
       return 0;
     }
-    dir = read_dir();
+    dir = read_move(&frame);
     if (dir && ++frame >= 4) { // throttle cursor speed
       frame = 0;
       switch (dir) {
@@ -370,6 +431,7 @@ static void arrow(uint8_t x, uint8_t y) {
 // Returns 1 to play, 0 to quit.
 static uint8_t run_menu(void) {
   uint8_t quit = 0, rabbit;
+  clear_keys();
   uint8_t pos = 2, frame = 0, dir, odd = 0;
   show_map(map1_data);
   menu_select_color(human);
@@ -387,10 +449,11 @@ static uint8_t run_menu(void) {
       song_start(rabbit ? othello_game_with_rabbit : othello_world_title);
     }
     ++rand_seed;
+    poll_keys(); // every frame so key presses are not missed
     odd ^= 1;
     if (odd)
       continue; // joystick logic runs every 2nd frame, as before
-    dir = read_dir();
+    dir = read_move(&frame);
     if (dir && ++frame >= 4) {
       frame = 0;
       if (dir == Joy_Up)
@@ -433,9 +496,11 @@ static uint8_t ask_again(void) {
   printAtLocationBuf(22, 17, "QUIT");
   arrow(168, 104);
   flush();
+  clear_keys();
   for (;;) {
     delay(2);
-    dir = read_dir();
+    poll_keys();
+    dir = read_move(&frame);
     if (dir && ++frame >= 4) {
       frame = 0;
       if (dir == Joy_Up || dir == Joy_Down) {

@@ -64,9 +64,9 @@ or WHITE (BLACK always plays first) and one of four difficulty levels:
 * **HARD**: minimax search, 1 ply deep.
 * **HARDEST**: minimax search, 2 plies deep.
 
-Use the Joystick (or cursor keys) to move around the menu and the board and the
-button to select.  The cursor is white on legal moves and red on illegal ones.
-ESC leaves the game.
+Use the Joystick (or WASD keys) to move around the menu and the board and the
+button (or SPACE) to select.  The cursor is white on legal moves and red on
+illegal ones. ESC leaves the game.
 
 Ported from the 6502-Retro version.  The game engine was written by an AI; the
 graphics and menus were written by hand.

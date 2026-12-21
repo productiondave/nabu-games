@@ -4,8 +4,8 @@ CompileFlags:
     - "-nostdinc"
 
     # 2. z88dk headers (NABU-LIB uses -compiler=sdcc by default)
-    - "-isystem../z88dk/include/_DEVELOPMENT/sdcc"
-    - "-isystem../z88dk/include"
+    - "-isystem../z88dk-2.5/z88dk/include/_DEVELOPMENT/sdcc"
+    - "-isystem../z88dk-2.5/z88dk/include"
 
     # 3. libnabu generated headers (NABU-LIB.h etc.)
     - "-I.clangd-stub"
