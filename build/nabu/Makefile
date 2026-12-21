@@ -6,6 +6,7 @@ SUBDIRS=\
 	tetris \
 	tetrismp \
 	chess \
+	othello \
 	snake \
 	invaders \
 	imagui
@@ -32,5 +33,5 @@ clean::
 
 release: $(ALL_DIRS)
 	@if [ -e $(GIT_TAG) ]; then echo "\n\n** ERROR: you have not tagged this commit!\n\n"; exit 1; fi
-	tar -c -z -v -f  nabu-games-$(GIT_TAG).tgz snake/SNAKE.COM snake/000001.NABU tetris/TETRIS.COM tetris/000001.NABU invaders/INVADERS.COM invaders/000001.NABU
-	zip  -r -v  nabu-games-$(GIT_TAG).zip snake/SNAKE.COM snake/000001.NABU tetris/TETRIS.COM tetris/000001.NABU invaders/INVADERS.COM invaders/000001.NABU
+	tar -c -z -v -f  nabu-games-$(GIT_TAG).tgz snake/SNAKE.COM snake/000001.NABU tetris/TETRIS.COM tetris/000001.NABU invaders/INVADERS.COM invaders/000001.NABU othello/OTHELLO.COM othello/000001.NABU
+	zip  -r -v  nabu-games-$(GIT_TAG).zip snake/SNAKE.COM snake/000001.NABU tetris/TETRIS.COM tetris/000001.NABU invaders/INVADERS.COM invaders/000001.NABU othello/OTHELLO.COM othello/000001.NABU

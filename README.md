@@ -6,6 +6,7 @@
 * Tetris
 * Tetris Multiplayer (multiplayer is NABU only)
 * Chess (online play is NABU only)
+* Othello
 * Invaders
 
 ## Snake
@@ -52,6 +53,23 @@ Or use the Joystick
 
 Note: Fast drop only.  Once you drop, you can't change the location or rotation
 of the piece.
+
+## Othello
+
+The classic Othello / Reversi game against the computer.  Choose to play BLACK
+or WHITE (BLACK always plays first) and one of four difficulty levels:
+
+* **EASY**: plays the move that flips the most discs, but makes a mistake once every 3 moves.
+* **MEDIUM**: plays the move that flips the most discs, without mistakes.
+* **HARD**: minimax search, 1 ply deep.
+* **HARDEST**: minimax search, 2 plies deep.
+
+Use the Joystick (or cursor keys) to move around the menu and the board and the
+button to select.  The cursor is white on legal moves and red on illegal ones.
+ESC leaves the game.
+
+Ported from the 6502-Retro version.  The game engine was written by an AI; the
+graphics and menus were written by hand.
 
 ## Chess (online play is NABU only)
 
