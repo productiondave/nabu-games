@@ -189,7 +189,7 @@ static void build_colors() {
 
 static void init() {
   uint8_t c, t, q;
-  static const uint8_t blank[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+  static uint8_t blank[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
 
   initNABULib();
   vdp_clearVRAM();
@@ -201,15 +201,15 @@ static void init() {
   vdp_loadColorTable(colors, 32);
 
   // empty squares: the pattern is blank, the colour group supplies the square colour
-  for (c = 0; c < 3; c++) vdp_loadPatternToId(EMPTY_CHAR(c), (uint8_t *)blank);
+  for (c = 0; c < 3; c++) vdp_loadPatternToId(EMPTY_CHAR(c), blank);
 
   for (c = 0; c < 6; c++)
     for (t = 0; t < 6; t++)
       for (q = 0; q < 4; q++)
-        vdp_loadPatternToId((uint8_t)(PIECE_BASE + c * 24 + t * 4 + q), (uint8_t *)piece_patterns[t][q]);
+        vdp_loadPatternToId((uint8_t)(PIECE_BASE + c * 24 + t * 4 + q), piece_patterns[t][q]);
 
 
-  vdp_loadSpritePatternNameTable(2, (uint8_t *)cursor_sprites);
+  vdp_loadSpritePatternNameTable(2, cursor_sprites);
 }
 
 // ---------------------------------------------------------------------------

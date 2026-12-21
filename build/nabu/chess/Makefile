@@ -13,10 +13,10 @@ include ../Make.rules
 SRC_DIR=$(TOP)/chess
 
 %.com: $(SRC_DIR)/chess.c
-	$(ZCC) $(CFLAGS) $(CPPFLAGS) -o $@ $^
+	$(ZCC) $(CFLAGS) -Cs--disable-warning -Cs346 $(CPPFLAGS) -o $@ $^
 
 000001.nabu: $(SRC_DIR)/chess.c
-	$(ZCC) $(NABUCFLAGS) $(CPPFLAGS) -o $@ $^
+	$(ZCC) $(NABUCFLAGS) -Cs--disable-warning -Cs346 $(CPPFLAGS) -o $@ $^
 world:: clean all
 
 clean::
