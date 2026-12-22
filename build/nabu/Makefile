@@ -31,7 +31,17 @@ copy: $(ALL_DIRS)
 clean::
 	rm -f c.dsk
 
+RELEASE_GAMES=\
+	chess \
+	invaders \
+	othello \
+	snake \
+	tetris \
+	tetrismp
+
+RELEASE_FILES=$(foreach g,$(RELEASE_GAMES),$(g)/$(shell echo $(g) | tr a-z A-Z).COM $(g)/000001.NABU)
+
 release: $(ALL_DIRS)
 	@if [ -e $(GIT_TAG) ]; then echo "\n\n** ERROR: you have not tagged this commit!\n\n"; exit 1; fi
-	tar -c -z -v -f  nabu-games-$(GIT_TAG).tgz snake/SNAKE.COM snake/000001.NABU tetris/TETRIS.COM tetris/000001.NABU invaders/INVADERS.COM invaders/000001.NABU othello/OTHELLO.COM othello/000001.NABU
-	zip  -r -v  nabu-games-$(GIT_TAG).zip snake/SNAKE.COM snake/000001.NABU tetris/TETRIS.COM tetris/000001.NABU invaders/INVADERS.COM invaders/000001.NABU othello/OTHELLO.COM othello/000001.NABU
+	tar -c -z -v -f nabu-games-$(GIT_TAG).tgz $(RELEASE_FILES)
+	zip -r -v nabu-games-$(GIT_TAG).zip $(RELEASE_FILES)

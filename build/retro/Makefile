@@ -60,11 +60,20 @@ clean::
 	rm -fr temp
 	rm -fr g.img
 
+RELEASE_GAMES=\
+	chess \
+	invaders \
+	othello \
+	snake \
+	tetris \
+	tetrismp
+
+RELEASE_FILES=$(foreach g,$(RELEASE_GAMES),$(g)/$(shell echo $(g) | tr a-z A-Z).COM)
+
 release: $(ALL_DIRS)
 	@if [ -e $(GIT_TAG) ]; then echo "\n\n** ERROR: you have not tagged this commit!\n\n"; exit 1; fi
-	tar -c -z -v -f  nabu-games-z80retro-$(GIT_TAG).tgz snake/SNAKE.COM tetris/TETRIS.COM invaders/INVADERS.COM tetrismp/TETRISMP.COM chess/CHESS.COM othello/OTHELLO.COM
-	zip  -r -v  nabu-games-z80retro-$(GIT_TAG).zip snake/SNAKE.COM tetris/TETRIS.COM invaders/INVADERS.COM tetrismp/TETRISMP.COM chess/CHESS.COM othello/OTHELLO.COM
-
+	tar -c -z -v -f nabu-games-$(GIT_TAG).tgz $(RELEASE_FILES)
+	zip -r -v nabu-games-$(GIT_TAG).zip $(RELEASE_FILES)
 
 # Download the latest release of binaries images from GitHub
 zip_file:

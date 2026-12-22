@@ -5,6 +5,8 @@
 #include "nabu-games-patterns.h"
 #include "NABU-LIB.h"
 
+#define GAME_VERSION "V5.1"
+
 /* Extra function needed but not found in upstream nabu-lib*/
 void vdp_setPatternColor(uint8_t color);
 

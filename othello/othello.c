@@ -437,6 +437,7 @@ static uint8_t run_menu(void) {
   menu_select_color(human);
   menu_select_depth(depth);
   printAtLocationBuf(15, 17, "QUIT");
+  printAtLocationBuf(23,17, GAME_VERSION);
   arrow(MENU_COL << 3, menu_y[pos]);
   flush();
   song_start(othello_world_title); // menu music: title, then rabbit, repeat

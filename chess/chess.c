@@ -13,8 +13,6 @@
 #include "chess_patterns.h"
 #include <string.h>
 
-#define GAME_VERSION "V5.0"
-
 #define GAMEMODE_TITLE 0
 #define GAMEMODE_PLAYING 1
 #define GAMEMODE_ONLINE 2   // online menu: host or join
