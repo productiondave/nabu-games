@@ -145,6 +145,11 @@ static const uint8_t jingle_pass[2] = {34, 29};
 
 // Push the text buffer to the screen at the next frame.
 static void flush(void) {
+#ifdef TARGET_RETRO
+  // The Retro polls the VDP frame flag, which stays set until read.  After a
+  // long think it is stale, and the fast refresh would run mid-frame.
+  vdpStatusRegVal = IO_VDPLATCH; // reading the status register clears it
+#endif
   vdp_waitVDPReadyInt();
   vdp_refreshViewPort();
 }
