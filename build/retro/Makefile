@@ -72,8 +72,8 @@ RELEASE_FILES=$(foreach g,$(RELEASE_GAMES),$(g)/$(shell echo $(g) | tr a-z A-Z).
 
 release: $(ALL_DIRS)
 	@if [ -e $(GIT_TAG) ]; then echo "\n\n** ERROR: you have not tagged this commit!\n\n"; exit 1; fi
-	tar -c -z -v -f nabu-games-$(GIT_TAG).tgz $(RELEASE_FILES)
-	zip -r -v nabu-games-$(GIT_TAG).zip $(RELEASE_FILES)
+	tar -c -z -v -f nabu-games-retro-$(GIT_TAG).tgz $(RELEASE_FILES)
+	zip -r -v nabu-games-retro-$(GIT_TAG).zip $(RELEASE_FILES)
 
 # Download the latest release of binaries images from GitHub
 zip_file:
